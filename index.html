@@ -483,6 +483,66 @@
       font-size: .6rem; letter-spacing: .08em; color: rgba(197,178,140,.4);
       font-style: italic; max-width: 220px; text-align: right;
     }
+
+    /* ═══ Responsive ═══════════════════════════════════════════════════════════ */
+    /* Tablet / small laptop */
+    @media (max-width: 900px) {
+      #topbar-left h1 { font-size: 1rem; }
+      #topbar-left p  { font-size: .58rem; max-width: 48vw; }
+      #search { width: 150px; }
+      #nav-index { width: 220px; }
+      #nav-toggle { left: 220px; }
+      #axis-legend { font-size: .52rem; right: 18px; }
+      .axis-cap { max-width: 78px; }
+    }
+
+    /* Phones */
+    @media (max-width: 600px) {
+      #topbar { padding: 10px 14px; gap: 8px; }
+      #topbar-left h1 { font-size: .92rem; letter-spacing: .12em; }
+      #topbar-left p  { display: none; }                 /* save vertical room */
+      #lang-switch { margin-top: 0; }
+
+      /* Search collapses to an icon-width field that expands on focus */
+      #search { width: 38px; padding: 7px 8px; transition: width .25s, border-color .2s; }
+      #search:focus { width: min(60vw, 200px); }
+
+      /* Toolbar: tuck under the search, smaller hit targets */
+      #toolbar { top: 46px; right: 14px; gap: 4px; }
+      .tool-btn { font-size: .56rem; padding: 5px 8px; }
+
+      /* Index dock becomes a wide overlay drawer, collapsed by default (JS) */
+      #nav-index { top: 52px; width: min(82vw, 300px); }
+      #nav-toggle { top: 60px; left: min(82vw, 300px); }
+      body.nav-collapsed #nav-toggle { left: 0; }
+
+      /* Reading panel + section text fill the screen */
+      #panel { width: 100vw; }
+      #panel-body { padding: 18px 20px 40px; }
+      #panel-header { padding: 16px 20px 14px; }
+      #panel-title { font-size: 1.15rem; }
+      #panel-connections { padding: 8px 20px; }
+
+      /* Axis legend hidden on the smallest screens — too cramped */
+      #axis-legend { display: none; }
+      body.panel-open #axis-legend { display: none; }
+
+      /* Reader / fulltext search panels go full-width */
+      #reader { width: 100vw; }
+
+      /* Tour player: tighter, larger text target */
+      #tour-bar { padding: 16px 16px 20px; }
+      #tour-say { font-size: .92rem; }
+
+      #text-status { bottom: 8px; right: 14px; max-width: 46vw; font-size: .55rem; }
+      #hint { font-size: .55rem; padding: 0 10px; }
+    }
+
+    /* When a side panel is open on a phone it covers the canvas entirely:
+       don't bother sliding the (already hidden) topbar/axis. */
+    @media (max-width: 600px) {
+      body.panel-open #topbar { right: 0; }
+    }
   </style>
 </head>
 <body>
@@ -1206,7 +1266,7 @@ const EDGES = [
 
 // ── Renderer ──────────────────────────────────────────────────────────────────
 const container = document.getElementById('canvas-container');
-const W = () => container.clientWidth || window.innerWidth;
+const W = () => Math.max(1, container.clientWidth || window.innerWidth);
 const H = () => window.innerHeight;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -1826,10 +1886,16 @@ document.querySelector('.nav-all').addEventListener('click', () => setFilter('al
 
 // Collapse toggle
 const navToggle = document.getElementById('nav-toggle');
-navToggle.addEventListener('click', () => {
-  const collapsed = document.body.classList.toggle('nav-collapsed');
+function setNavCollapsed(collapsed){
+  document.body.classList.toggle('nav-collapsed', collapsed);
   navToggle.innerHTML = collapsed ? '&#8250;' : '&#8249;';
-});
+}
+navToggle.addEventListener('click', () => setNavCollapsed(!document.body.classList.contains('nav-collapsed')));
+// On phones the dock starts collapsed so it doesn't cover the scene.
+const _isPhone = window.matchMedia('(max-width: 600px)');
+if (_isPhone.matches) setNavCollapsed(true);
+// Tapping a section on a phone should reveal the scene again.
+function autoCollapseNavOnPhone(){ if (_isPhone.matches) setNavCollapsed(true); }
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let hoveredNM   = null;
@@ -1919,6 +1985,7 @@ function openPanel(idx, cinematic=false) {
 
   markVisited(node.id);
   prepareListen(node.id);   // wire up the section's narration (graceful if absent)
+  autoCollapseNavOnPhone(); // reveal the scene/panel on small screens
 
   document.getElementById('panel').classList.add('open');
   document.body.classList.add('panel-open');
