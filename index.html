@@ -1,0 +1,2633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Magnifica Humanitas — Pope Leo XIV</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --gold:    #c9a84c;
+      --cream:   #f0ebe0;
+      --ember:   #c45a1a;
+      --azure:   #4a8ab4;
+      --sage:    #5a9a7a;
+      --crimson: #8b1a1a;
+      --panel-bg: rgba(6, 5, 4, 0.94);
+    }
+    body {
+      background: linear-gradient(to bottom, #0b0c1a 0%, #1a1410 60%, #3a2a12 100%);
+      font-family: 'Georgia', serif;
+      color: var(--cream);
+      overflow: hidden;
+      height: 100vh; width: 100vw;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed; inset: 0; z-index: 0;
+      transition: right .5s cubic-bezier(.22,1,.36,1);
+    }
+    body.panel-open #canvas-container {
+      right: min(500px, 100vw);
+    }
+
+    /* CSS2D labels */
+    .node-label {
+      pointer-events: none;
+      text-align: center;
+      transform: translate(-50%, -50%);
+    }
+    .node-label-inner {
+      display: inline-block;
+      font-size: .58rem;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: rgba(240,235,224,.65);
+      white-space: nowrap;
+      padding: 3px 8px;
+      border: 1px solid rgba(201,168,76,.18);
+      background: rgba(0,0,0,.6);
+      backdrop-filter: blur(4px);
+      line-height: 1.5;
+    }
+
+    /* ── Top bar ── */
+    #topbar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+      display: flex; align-items: flex-start; justify-content: space-between;
+      padding: 16px 28px;
+      background: linear-gradient(to bottom, rgba(0,0,0,.82) 0%, transparent 100%);
+      pointer-events: none;
+      transition: right .5s cubic-bezier(.22,1,.36,1);
+    }
+    body.panel-open #topbar { right: min(500px, 100vw); }
+    body.panel-open #axis-legend { right: calc(min(500px, 100vw) + 30px); }
+    #topbar-left h1 {
+      font-size: .95rem; font-weight: 400; letter-spacing: .16em;
+      text-transform: uppercase; color: var(--gold);
+    }
+    #topbar-left p {
+      font-size: .65rem; color: rgba(197,178,140,.4);
+      letter-spacing: .1em; margin-top: 3px;
+      font-style: italic;
+    }
+    #topbar-right {
+      text-align: right; font-size: .62rem;
+      color: rgba(197,178,140,.35); letter-spacing: .08em;
+      line-height: 1.7;
+    }
+
+    /* ── Babel / Jerusalem axis legend ── */
+    #axis-legend {
+      position: fixed; top: 50%; right: 30px;
+      transform: translateY(-50%);
+      transition: right .5s cubic-bezier(.22,1,.36,1);
+      z-index: 10;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+      font-size: .58rem; letter-spacing: .16em;
+      color: rgba(197,178,140,.42); text-transform: uppercase;
+      pointer-events: none; text-align: center;
+    }
+    .axis-label { display: flex; flex-direction: column; align-items: center; gap: 5px; line-height: 1.4; }
+    .axis-cap { font-size: .5rem; letter-spacing: .1em; opacity: .55; max-width: 92px; font-style: italic; text-transform: none; }
+    .axis-dot { width: 9px; height: 9px; border-radius: 50%; }
+    .axis-line { width: 1px; height: 150px; background: linear-gradient(to bottom, rgba(90,120,180,.5), rgba(120,90,40,.3), rgba(232,179,74,.6)); }
+    /* ── Language switch ── */
+    #topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+    #lang-switch { display: flex; align-items: center; gap: 4px; flex-shrink: 0; margin-top: 4px; pointer-events: auto; }
+    .lang-btn { background: none; border: none; color: rgba(197,178,140,.4); font-family: inherit; font-size: .62rem; letter-spacing: .12em; cursor: pointer; padding: 2px 4px; transition: color .2s; }
+    .lang-btn:hover { color: rgba(201,168,76,.8); }
+    .lang-btn.active { color: var(--gold); font-weight: 600; }
+    .lang-sep { color: rgba(197,178,140,.25); font-size: .6rem; }
+
+    /* ── Search ── */
+    #search-wrap {
+      position: fixed; top: 16px; right: 28px; z-index: 10;
+    }
+    #search {
+      background: rgba(0,0,0,.6);
+      border: 1px solid rgba(201,168,76,.18);
+      color: var(--cream); font-family: inherit;
+      font-size: .72rem; letter-spacing: .06em;
+      padding: 7px 12px; width: 190px; outline: none;
+      backdrop-filter: blur(8px);
+      transition: border-color .2s;
+    }
+    #search::placeholder { color: rgba(197,178,140,.28); }
+    #search:focus { border-color: rgba(201,168,76,.45); }
+
+    /* ── Index dock (left) ── */
+    #nav-index {
+      position: fixed; top: 60px; left: 0; bottom: 0; z-index: 14;
+      width: 250px;
+      background: linear-gradient(to right, rgba(6,5,4,.94), rgba(6,5,4,.74));
+      border-right: 1px solid rgba(201,168,76,.13);
+      backdrop-filter: blur(16px);
+      display: flex; flex-direction: column;
+      transform: translateX(0);
+      transition: transform .42s cubic-bezier(.22,1,.36,1);
+    }
+    body.nav-collapsed #nav-index { transform: translateX(-100%); }
+    #nav-scroll {
+      flex: 1; overflow-y: auto; padding: 6px 0 24px;
+      scrollbar-width: thin; scrollbar-color: rgba(201,168,76,.18) transparent;
+    }
+    #nav-scroll::-webkit-scrollbar { width: 6px; }
+    #nav-scroll::-webkit-scrollbar-thumb { background: rgba(201,168,76,.18); }
+    .nav-sec-title {
+      font-size: .5rem; letter-spacing: .22em; text-transform: uppercase;
+      color: rgba(201,168,76,.42); padding: 14px 18px 4px;
+    }
+    .nav-all {
+      display: flex; align-items: center; gap: 9px;
+      padding: 8px 18px; cursor: pointer;
+      font-size: .58rem; letter-spacing: .12em; text-transform: uppercase;
+      color: rgba(240,235,224,.55); transition: color .15s, background .15s;
+      border-bottom: 1px solid rgba(201,168,76,.08);
+    }
+    .nav-all:hover { color: var(--cream); background: rgba(201,168,76,.05); }
+    .nav-all.active { color: var(--gold); }
+    .nav-cat-head {
+      display: flex; align-items: center; gap: 9px;
+      padding: 9px 18px 5px; cursor: pointer;
+      transition: background .15s;
+    }
+    .nav-cat-head:hover { background: rgba(201,168,76,.05); }
+    .cat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 6px currentColor; }
+    .cat-name { font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; color: rgba(240,235,224,.72); flex: 1; }
+    .cat-count { font-size: .5rem; color: rgba(197,178,140,.4); font-variant-numeric: tabular-nums; }
+    .nav-cat.filtered .cat-name { color: var(--gold); }
+    .nav-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 5px 18px 5px 35px; cursor: pointer;
+      font-size: .68rem; line-height: 1.3; color: rgba(240,235,224,.6);
+      border-left: 2px solid transparent;
+      transition: background .15s, color .15s, opacity .2s;
+    }
+    .nav-item:hover { background: rgba(201,168,76,.07); color: var(--cream); }
+    .nav-item.active { background: rgba(201,168,76,.13); color: var(--gold); border-left-color: var(--gold); }
+    .nav-item.dim { opacity: .25; }
+    .nav-item .nav-check { margin-left: auto; font-size: .62rem; color: rgba(201,168,76,.7); opacity: 0; transition: opacity .2s; }
+    .nav-item.visited .nav-check { opacity: 1; }
+
+    /* collapse toggle */
+    #nav-toggle {
+      position: fixed; top: 68px; left: 250px; z-index: 15;
+      width: 24px; height: 40px;
+      background: rgba(6,5,4,.9); border: 1px solid rgba(201,168,76,.18);
+      border-left: none; color: rgba(201,168,76,.6);
+      cursor: pointer; font-size: .8rem;
+      display: flex; align-items: center; justify-content: center;
+      transition: left .42s cubic-bezier(.22,1,.36,1), color .2s;
+      border-radius: 0 4px 4px 0;
+    }
+    #nav-toggle:hover { color: var(--gold); }
+    body.nav-collapsed #nav-toggle { left: 0; }
+
+    /* ── Nav ── */
+    /* ── Tooltip ── */
+    #tooltip {
+      position: fixed; z-index: 15;
+      background: rgba(6,5,4,.94);
+      border: 1px solid rgba(201,168,76,.25);
+      padding: 10px 14px; pointer-events: none;
+      opacity: 0; transition: opacity .16s;
+      max-width: 230px;
+    }
+    #tooltip.visible { opacity: 1; }
+    #tt-label { font-size: .78rem; color: var(--cream); letter-spacing: .04em; }
+    #tt-chapter { font-size: .6rem; color: var(--gold); letter-spacing: .12em; text-transform: uppercase; margin-top: 3px; opacity: .7; }
+    #tt-quote { font-size: .68rem; color: rgba(240,235,224,.6); margin-top: 6px; font-style: italic; line-height: 1.55; }
+
+    /* ── Panel ── */
+    #panel {
+      position: fixed; top: 0; right: 0;
+      width: min(500px, 100vw); height: 100%;
+      z-index: 20;
+      background: var(--panel-bg);
+      border-left: 1px solid rgba(201,168,76,.14);
+      backdrop-filter: blur(22px);
+      transform: translateX(100%);
+      transition: transform .5s cubic-bezier(.22,1,.36,1);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    #panel.open { transform: translateX(0); }
+
+    #panel-topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 20px;
+      border-bottom: 1px solid rgba(201,168,76,.1);
+    }
+    #panel-close {
+      background: none; border: none; color: rgba(201,168,76,.5);
+      font-size: 1.1rem; cursor: pointer; transition: color .2s;
+    }
+    #panel-close:hover { color: var(--gold); }
+    #panel-listen {
+      background: rgba(201,168,76,.06); border: 1px solid rgba(201,168,76,.28);
+      color: var(--gold); font-family: inherit; font-size: .64rem;
+      letter-spacing: .08em; text-transform: uppercase;
+      padding: 5px 12px; cursor: pointer; border-radius: 2px;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: background .2s, opacity .2s;
+    }
+    #panel-listen:hover { background: rgba(201,168,76,.14); }
+    #panel-listen.playing { background: rgba(201,168,76,.18); }
+    #panel-listen:disabled { opacity: .3; cursor: default; }
+    #panel-pg {
+      display: flex; gap: 6px;
+    }
+    .panel-pg-btn {
+      background: none; border: 1px solid rgba(201,168,76,.18);
+      color: rgba(201,168,76,.45); font-size: .7rem;
+      padding: 3px 8px; cursor: pointer;
+      transition: color .2s, border-color .2s;
+    }
+    .panel-pg-btn:hover { color: var(--gold); border-color: var(--gold); }
+
+    #panel-header { padding: 20px 28px 16px; border-bottom: 1px solid rgba(201,168,76,.08); }
+    #panel-chapter-badge {
+      display: inline-block; font-size: .55rem; letter-spacing: .18em;
+      text-transform: uppercase; padding: 3px 10px;
+      border: 1px solid currentColor; margin-bottom: 10px;
+    }
+    #panel-title { font-size: 1.35rem; font-weight: 400; color: var(--cream); line-height: 1.3; margin-bottom: 6px; }
+    #panel-subtitle { font-size: .82rem; font-style: italic; color: rgba(201,168,76,.5); }
+
+    #panel-connections {
+      padding: 10px 28px;
+      border-bottom: 1px solid rgba(201,168,76,.06);
+      display: flex; flex-wrap: wrap; gap: 5px;
+      min-height: 36px;
+    }
+    .conn-chip {
+      font-size: .56rem; letter-spacing: .1em; text-transform: uppercase;
+      padding: 3px 8px; border: 1px solid rgba(201,168,76,.2);
+      color: rgba(201,168,76,.45); cursor: pointer;
+      transition: color .2s, border-color .2s;
+    }
+    .conn-chip:hover { color: var(--gold); border-color: var(--gold); }
+    .conn-label {
+      font-size: .56rem; letter-spacing: .1em; text-transform: uppercase;
+      color: rgba(197,178,140,.22); padding: 3px 0; align-self: center;
+    }
+
+    #panel-body {
+      flex: 1; overflow-y: auto;
+      padding: 20px 28px 40px;
+      scrollbar-width: thin; scrollbar-color: rgba(201,168,76,.18) transparent;
+    }
+    #panel-body p { font-size: .88rem; line-height: 1.86; color: rgba(240,235,224,.78); margin-bottom: 1.1em; }
+    #panel-body blockquote {
+      border-left: 2px solid var(--gold);
+      padding: 8px 0 8px 16px; margin: 1.5em 0;
+      font-style: italic; font-size: .84rem;
+      color: rgba(201,168,76,.8); line-height: 1.7;
+    }
+    #panel-body h3 {
+      font-size: .64rem; letter-spacing: .18em;
+      text-transform: uppercase; color: var(--gold);
+      font-weight: 400; margin: 1.8em 0 .7em;
+    }
+    #panel-body .ref {
+      font-size: .72rem; color: rgba(197,178,140,.38);
+      margin-top: 1.5em; padding-top: 1em;
+      border-top: 1px solid rgba(201,168,76,.08);
+      font-style: italic;
+    }
+
+    /* ── Hint ── */
+    #hint {
+      position: fixed; bottom: 10px; left: 50%;
+      transform: translateX(-50%); z-index: 10;
+      font-size: .62rem; letter-spacing: .1em;
+      color: rgba(197,178,140,.25);
+      text-align: center; pointer-events: none;
+      transition: opacity 1s;
+    }
+
+    /* ── Toolbar ── */
+    #toolbar {
+      position: fixed; top: 50px; right: 28px; z-index: 12;
+      display: flex; gap: 6px;
+    }
+    .tool-btn {
+      background: rgba(0,0,0,.6); border: 1px solid rgba(201,168,76,.2);
+      color: rgba(201,168,76,.7); font-family: inherit;
+      font-size: .62rem; letter-spacing: .1em; text-transform: uppercase;
+      padding: 6px 11px; cursor: pointer; backdrop-filter: blur(8px);
+      transition: color .2s, border-color .2s, background .2s;
+    }
+    .tool-btn:hover:not(:disabled) { color: var(--gold); border-color: rgba(201,168,76,.5); background: rgba(0,0,0,.8); }
+    .tool-btn:disabled { opacity: .3; cursor: default; }
+    .tool-btn.active { color: var(--gold); border-color: var(--gold); background: rgba(201,168,76,.08); }
+
+    /* ── Tours selector — lives inside the index dock ── */
+    #tours-menu {
+      display: flex; flex-direction: column; gap: 0;
+      border-top: 1px solid rgba(201,168,76,.1);
+      margin-top: 6px;
+    }
+    .tour-item {
+      cursor: pointer;
+      padding: 8px 18px; border-bottom: 1px solid rgba(201,168,76,.06);
+      background: transparent;
+      transition: background .2s;
+      display: flex; flex-direction: column; gap: 2px;
+      border-left: 2px solid transparent;
+    }
+    .tour-item:last-child { border-bottom: none; }
+    .tour-item:hover { background: rgba(201,168,76,.07); }
+    .tour-item.active { background: rgba(201,168,76,.10); border-left-color: var(--gold); }
+    .tour-item h4 { font-size: .64rem; color: var(--cream); font-weight: 400; letter-spacing: .04em; }
+    .tour-item p { font-size: .52rem; color: rgba(197,178,140,.5); font-style: italic; margin: 0; }
+
+    /* ── Read-section button in node panel ── */
+    #panel-readbtn {
+      display: none; margin-top: 12px;
+      background: rgba(201,168,76,.06); border: 1px solid rgba(201,168,76,.25);
+      color: var(--gold); font-family: inherit; font-size: .66rem;
+      letter-spacing: .08em; padding: 8px 12px; cursor: pointer; width: 100%;
+      text-align: left; transition: background .2s;
+    }
+    #panel-readbtn:hover { background: rgba(201,168,76,.14); }
+
+    /* ── Reader panel ── */
+    #reader {
+      position: fixed; top: 0; left: 0; z-index: 30;
+      width: min(580px, 100vw); height: 100%;
+      background: rgba(5,4,3,.97); border-right: 1px solid rgba(201,168,76,.14);
+      backdrop-filter: blur(24px);
+      transform: translateX(-100%);
+      transition: transform .5s cubic-bezier(.22,1,.36,1);
+      display: flex; flex-direction: column;
+    }
+    #reader.open { transform: translateX(0); }
+    #reader-head {
+      display: flex; align-items: center; gap: 12px;
+      padding: 14px 22px; border-bottom: 1px solid rgba(201,168,76,.12);
+    }
+    #reader-head h2 { font-size: .82rem; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); flex: 1; }
+    #reader-jump {
+      background: rgba(0,0,0,.5); border: 1px solid rgba(201,168,76,.2);
+      color: rgba(240,235,224,.75); font-family: inherit; font-size: .66rem;
+      padding: 5px 8px; max-width: 180px; outline: none;
+    }
+    #reader-close { background: none; border: none; color: rgba(201,168,76,.5); font-size: 1.1rem; cursor: pointer; transition: color .2s; }
+    #reader-close:hover { color: var(--gold); }
+    #reader-body {
+      flex: 1; overflow-y: auto; padding: 26px 36px 60px;
+      scrollbar-width: thin; scrollbar-color: rgba(201,168,76,.2) transparent;
+    }
+    .rd-h2 { font-size: 1.15rem; color: var(--gold); font-weight: 400; letter-spacing: .04em; margin: 2em 0 .8em; padding-bottom: .4em; border-bottom: 1px solid rgba(201,168,76,.15); }
+    .rd-h2:first-child { margin-top: 0; }
+    .rd-h3 { font-size: .92rem; color: rgba(201,168,76,.85); font-weight: 400; margin: 1.8em 0 .6em; }
+    .rd-h4 { font-size: .76rem; color: rgba(201,168,76,.6); font-weight: 400; letter-spacing: .1em; text-transform: uppercase; margin: 1.5em 0 .5em; }
+    .rd-para { font-size: .9rem; line-height: 1.92; color: rgba(240,235,224,.82); margin-bottom: 1.1em; position: relative; scroll-margin-top: 80px; transition: background .4s; padding: 4px 8px 4px 0; }
+    .rd-para.flash { background: rgba(201,168,76,.14); }
+    .rd-num { display: inline-block; min-width: 1.8em; color: rgba(201,168,76,.5); font-size: .72rem; font-weight: 700; vertical-align: top; margin-right: .3em; }
+    .rd-note { font-size: .76rem; color: rgba(197,178,140,.4); margin: .4em 0 1em; font-style: italic; }
+    .rd-para em, .rd-h3 em { font-style: italic; color: rgba(201,168,76,.75); }
+    .rd-para a, .rd-note a { color: rgba(120,160,200,.8); text-decoration: none; border-bottom: 1px dotted rgba(120,160,200,.4); }
+    sup.fn {
+      color: var(--gold); cursor: pointer; font-size: .62em;
+      padding: 0 1px; border-bottom: 1px dotted rgba(201,168,76,.5);
+      transition: color .15s;
+    }
+    sup.fn:hover { color: var(--cream); }
+    mark { background: rgba(201,168,76,.35); color: var(--cream); padding: 0 2px; }
+
+    /* ── Footnote popover ── */
+    #fn-pop {
+      position: fixed; z-index: 60; max-width: 340px;
+      background: rgba(8,6,4,.98); border: 1px solid rgba(201,168,76,.3);
+      padding: 12px 16px; font-size: .76rem; line-height: 1.65;
+      color: rgba(240,235,224,.85); display: none;
+      box-shadow: 0 8px 30px rgba(0,0,0,.6);
+    }
+    #fn-pop .fn-num { color: var(--gold); font-weight: 700; margin-right: 6px; }
+    #fn-pop em { font-style: italic; color: rgba(201,168,76,.8); }
+
+    /* ── Full-text search overlay ── */
+    #ftsearch { position: fixed; inset: 0; z-index: 50; display: none; }
+    #ftsearch.open { display: block; }
+    #ftsearch-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.6); backdrop-filter: blur(3px); }
+    #ftsearch-modal {
+      position: absolute; top: 12vh; left: 50%; transform: translateX(-50%);
+      width: min(640px, 92vw); max-height: 76vh;
+      background: rgba(8,6,4,.97); border: 1px solid rgba(201,168,76,.22);
+      display: flex; flex-direction: column;
+      box-shadow: 0 20px 60px rgba(0,0,0,.7);
+    }
+    #ftsearch-input {
+      background: none; border: none; border-bottom: 1px solid rgba(201,168,76,.18);
+      color: var(--cream); font-family: inherit; font-size: 1rem;
+      padding: 18px 22px; outline: none; letter-spacing: .02em;
+    }
+    #ftsearch-input::placeholder { color: rgba(197,178,140,.3); }
+    #ftsearch-meta { font-size: .62rem; color: rgba(197,178,140,.4); padding: 8px 22px; letter-spacing: .08em; text-transform: uppercase; }
+    #ftsearch-results { overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(201,168,76,.2) transparent; }
+    .ftr {
+      padding: 13px 22px; cursor: pointer;
+      border-top: 1px solid rgba(201,168,76,.06); transition: background .15s;
+    }
+    .ftr:hover { background: rgba(201,168,76,.06); }
+    .ftr-head { font-size: .6rem; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); opacity: .7; margin-bottom: 5px; }
+    .ftr-snip { font-size: .82rem; line-height: 1.6; color: rgba(240,235,224,.75); }
+
+    /* ── Tour bar (full-width bottom player) ── */
+    #tour-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+      background: linear-gradient(to top, rgba(6,5,4,.97) 60%, transparent);
+      padding: 22px 28px 26px;
+      border-top: 1px solid rgba(201,168,76,.12);
+      transform: translateY(110%);
+      transition: transform .5s cubic-bezier(.22,1,.36,1),
+                  right .5s cubic-bezier(.22,1,.36,1);
+    }
+    #tour-bar.open { transform: translateY(0); }
+    #tour-bar > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+    body.panel-open #tour-bar { right: min(500px, 100vw); }
+    #tour-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    #tour-name { font-size: .6rem; letter-spacing: .18em; text-transform: uppercase; color: var(--gold); opacity: .7; }
+    #tour-say { font-size: 1.02rem; line-height: 1.55; color: var(--cream); font-style: italic; margin-bottom: 14px; min-height: 2.6em; }
+    .tour-ctrl { background: rgba(0,0,0,.5); border: 1px solid rgba(201,168,76,.22); color: rgba(201,168,76,.7); font-family: inherit; font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; padding: 7px 13px; cursor: pointer; transition: color .2s, border-color .2s; }
+    .tour-ctrl:hover { color: var(--gold); border-color: var(--gold); }
+    .tour-ctrl.tt-icon { padding: 0; width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: .9rem; }
+    #tour-play { width: 42px; height: 42px; font-size: 1rem; border-color: rgba(201,168,76,.5); color: var(--gold); }
+
+    /* timeline of steps */
+    #tour-timeline { display: flex; gap: 8px; margin-bottom: 12px; }
+    .tl-dot { flex: 1; height: 4px; border: 0; padding: 0; cursor: pointer; background: rgba(201,168,76,.16); border-radius: 2px; transition: background .25s; }
+    .tl-dot.done { background: rgba(201,168,76,.4); }
+    .tl-dot.active { background: var(--gold); box-shadow: 0 0 8px rgba(201,168,76,.6); }
+
+    /* audio seek bar */
+    #tour-seek { position: relative; height: 14px; margin-bottom: 10px; display: flex; align-items: center; }
+    #tour-seek::before { content: ''; position: absolute; left: 0; right: 0; height: 3px; background: rgba(201,168,76,.15); border-radius: 2px; }
+    #tour-seek-fill { position: absolute; left: 0; height: 3px; background: var(--gold); border-radius: 2px; pointer-events: none; }
+    #tour-seek-range { position: absolute; left: 0; right: 0; width: 100%; margin: 0; -webkit-appearance: none; appearance: none; background: transparent; height: 14px; cursor: pointer; }
+    #tour-seek-range::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 6px rgba(201,168,76,.7); }
+    #tour-seek-range::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--gold); }
+
+    #tour-transport { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+    #tour-time { font-size: .62rem; color: rgba(197,178,140,.5); letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+    #tour-transport-mid { display: flex; align-items: center; gap: 14px; justify-self: center; }
+    #tour-voice { justify-self: end; }
+
+    .bc-dot.visited { box-shadow: 0 0 0 1.5px rgba(201,168,76,.55); }
+
+    /* ── Loading / unavailable banner ── */
+    #text-status {
+      position: fixed; bottom: 36px; right: 28px; z-index: 11;
+      font-size: .6rem; letter-spacing: .08em; color: rgba(197,178,140,.4);
+      font-style: italic; max-width: 220px; text-align: right;
+    }
+  </style>
+</head>
+<body>
+<div id="canvas-container"></div>
+
+<div id="topbar">
+  <div id="topbar-left">
+    <h1>Magnifica Humanitas</h1>
+    <p>Pope Leo XIV &mdash; May 2026 &mdash; On Safeguarding the Human Person in the Time of Artificial Intelligence</p>
+  </div>
+  <div id="lang-switch">
+    <button class="lang-btn" data-lang="en">EN</button>
+    <span class="lang-sep">/</span>
+    <button class="lang-btn" data-lang="it">IT</button>
+  </div>
+</div>
+
+<input id="search" type="text" placeholder="Search themes…" autocomplete="off" />
+
+<nav id="nav-index">
+  <div id="nav-scroll">
+    <div class="nav-sec-title" id="nav-arg-title">Arguments</div>
+    <div class="nav-all active" data-cat="all">All arguments</div>
+    <div id="nav-groups"></div>
+    <div class="nav-sec-title" id="nav-tours-title">Guided Tours</div>
+    <div id="tours-menu">
+      <div class="tour-item" data-tour="babel"><h4>Babel &amp; Jerusalem</h4><p>The encyclical's central metaphor</p></div>
+      <div class="tour-item" data-tour="ai"><h4>The AI Thread</h4><p>From tool to transhumanism</p></div>
+      <div class="tour-item" data-tour="lineage"><h4>Lineage of Social Doctrine</h4><p>Tradition that grounds the text</p></div>
+    </div>
+  </div>
+</nav>
+<button id="nav-toggle" title="Toggle index">&#8249;</button>
+
+<div id="hint">Click a node to explore · ← → to navigate · drag to orbit</div>
+
+<div id="toolbar">
+  <button class="tool-btn" id="tb-read">&#9776; Read text</button>
+  <button class="tool-btn" id="tb-search">&#128269; Search text</button>
+</div>
+
+<div id="reader">
+  <div id="reader-head">
+    <div id="reader-title">Magnifica Humanitas</div>
+    <select id="reader-jump"></select>
+    <button id="reader-close">&#x2715;</button>
+  </div>
+  <div id="reader-body"></div>
+</div>
+
+<div id="fn-pop"></div>
+
+<div id="ftsearch">
+  <div id="ftsearch-backdrop"></div>
+  <div id="ftsearch-modal">
+    <input id="ftsearch-input" type="text" placeholder="Search the full text of the encyclical…" autocomplete="off" />
+    <div id="ftsearch-results"></div>
+  </div>
+</div>
+
+<div id="tour-bar">
+  <div id="tour-head">
+    <div id="tour-name"></div>
+    <button class="tour-ctrl" id="tour-exit" title="Exit tour">&#x2715;</button>
+  </div>
+  <div id="tour-say"></div>
+  <div id="tour-timeline"></div>
+  <div id="tour-seek">
+    <div id="tour-seek-fill"></div>
+    <input id="tour-seek-range" type="range" min="0" max="1000" value="0" step="1" />
+  </div>
+  <div id="tour-transport">
+    <span id="tour-time">0:00 / 0:00</span>
+    <div id="tour-transport-mid">
+      <button class="tour-ctrl tt-icon" id="tour-prev" title="Previous (←)">&#9198;</button>
+      <button class="tour-ctrl tt-icon" id="tour-play" title="Play / Pause (space)">&#9654;</button>
+      <button class="tour-ctrl tt-icon" id="tour-next" title="Next (→)">&#9197;</button>
+    </div>
+    <button class="tour-ctrl tt-icon" id="tour-voice" title="Mute narration">&#128266;</button>
+  </div>
+</div>
+
+<div id="text-status">Loading encyclical text…</div>
+
+<div id="tooltip">
+  <div id="tt-label"></div>
+  <div id="tt-chapter"></div>
+  <div id="tt-quote"></div>
+</div>
+
+<div id="panel">
+  <div id="panel-topbar">
+    <button id="panel-close">&#x2715;</button>
+    <button id="panel-listen" title="Listen to this section"><span id="panel-listen-icon">&#9654;</span> <span id="panel-listen-label">Listen</span></button>
+    <div id="panel-pg">
+      <button class="panel-pg-btn" id="pprev">&#8249; Prev</button>
+      <button class="panel-pg-btn" id="pnext">Next &#8250;</button>
+    </div>
+  </div>
+  <div id="panel-header">
+    <div id="panel-chapter-badge"></div>
+    <div id="panel-title"></div>
+    <div id="panel-subtitle"></div>
+    <button id="panel-readbtn">Read full section in the encyclical &rarr;</button>
+  </div>
+  <div id="panel-connections"></div>
+  <div id="panel-body"></div>
+</div>
+
+<div id="axis-legend">
+  <div class="axis-label"><div class="axis-dot" style="background:#5a78b4"></div>Babel<div class="axis-cap">self-exaltation</div></div>
+  <div class="axis-line"></div>
+  <div class="axis-label"><div class="axis-cap">communion</div>Jerusalem<div class="axis-dot" style="background:#e8b34a"></div></div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { Wireframe } from 'three/addons/lines/Wireframe.js';
+import { WireframeGeometry2 } from 'three/addons/lines/WireframeGeometry2.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+
+// ── Language ──────────────────────────────────────────────────────────────────
+// Read from URL param first (?lang=it), then localStorage (fallback for servers),
+// then default to 'en'. URL param works on file:// where localStorage may be blocked.
+function _getLang(){
+  try { const p=new URLSearchParams(location.search).get('lang'); if(p==='it'||p==='en') return p; } catch(e){}
+  try { const s=localStorage.getItem('mh_lang'); if(s==='it'||s==='en') return s; } catch(e){}
+  return 'en';
+}
+const LANG = _getLang();
+const AUDIO_DIR = (LANG === 'it') ? 'audio/it' : 'audio';
+document.documentElement.lang = LANG;
+
+const STR = {
+  en: {
+    sub:"Pope Leo XIV &mdash; May 2026 &mdash; On Safeguarding the Human Person in the Time of Artificial Intelligence",
+    searchPh:"Search themes…",
+    filters:{all:"All",intro:"Intro",doctrine:"Doctrine",ai:"AI & Tech",society:"Society",peace:"Peace"},
+    hint:"Click a node to explore · ← → to navigate · drag to orbit",
+    tbRead:"&#9776; Read text", tbSearch:"&#128269; Search text", tbTours:"&#9733; Tours",
+    tours:[["Babel &amp; Jerusalem","The encyclical's central metaphor"],
+           ["The AI Thread","From tool to transhumanism"],
+           ["Lineage of Social Doctrine","Tradition that grounds the text"]],
+    ftPh:"Search the full text of the encyclical…",
+    tourExit:"Exit tour", tourPrev:"Previous (←)", tourPlay:"Play / Pause (space)", tourNext:"Next (→)", tourVoice:"Mute narration",
+    textLoading:"Loading encyclical text…",
+    pPrev:"&#8249; Prev", pNext:"Next &#8250;",
+    readBtn:"Read full section in the encyclical &rarr;",
+    legend:["Introduction","Social Doctrine","AI & Technology","Society & Justice","Peace & Love"],
+    axBabel:"Babel", axBabelCap:"self-exaltation", axJerusalem:"Jerusalem", axJerusalemCap:"communion",
+    jumpTo:"Jump to section…", noMatches:"No matches.",
+    explored:(a,b)=>`Explored ${a} / ${b} sections`,
+    loaded:(np,nn)=>`Full text loaded · ${np} paragraphs · ${nn} notes`,
+    unavailable:"Full text unavailable (serve over http to enable). Tours & map still work.",
+  },
+  it: {
+    sub:"Papa Leone XIV &mdash; Maggio 2026 &mdash; Sulla salvaguardia della persona umana nel tempo dell'intelligenza artificiale",
+    searchPh:"Cerca temi…",
+    filters:{all:"Tutti",intro:"Intro",doctrine:"Dottrina",ai:"IA & Tecnologia",society:"Società",peace:"Pace"},
+    hint:"Clicca un nodo per esplorare · ← → per navigare · trascina per ruotare",
+    tbRead:"&#9776; Leggi il testo", tbSearch:"&#128269; Cerca nel testo", tbTours:"&#9733; Percorsi",
+    tours:[["Babele e Gerusalemme","La metafora centrale dell'enciclica"],
+           ["Il filo dell'IA","Dallo strumento al transumanesimo"],
+           ["La genealogia della Dottrina sociale","La tradizione che fonda il testo"]],
+    ftPh:"Cerca nel testo integrale dell'enciclica…",
+    tourExit:"Esci dal percorso", tourPrev:"Precedente (←)", tourPlay:"Riproduci / Pausa (spazio)", tourNext:"Successivo (→)", tourVoice:"Disattiva narrazione",
+    textLoading:"Caricamento del testo dell'enciclica…",
+    pPrev:"&#8249; Prec.", pNext:"Succ. &#8250;",
+    readBtn:"Leggi la sezione completa nell'enciclica &rarr;",
+    legend:["Introduzione","Dottrina sociale","IA & Tecnologia","Società & Giustizia","Pace & Amore"],
+    axBabel:"Babele", axBabelCap:"auto-esaltazione", axJerusalem:"Gerusalemme", axJerusalemCap:"comunione",
+    jumpTo:"Vai alla sezione…", noMatches:"Nessun risultato.",
+    explored:(a,b)=>`Esplorate ${a} / ${b} sezioni`,
+    loaded:(np,nn)=>`Testo integrale caricato · ${np} paragrafi · ${nn} note`,
+    unavailable:"Testo integrale non disponibile (serve via http per abilitarlo). Percorsi e mappa funzionano comunque.",
+  },
+};
+const S = STR[LANG];
+
+// ── Node data ─────────────────────────────────────────────────────────────────
+const NODES_EN = [
+  {
+    id: 'construction',
+    label: 'The Construction Site',
+    chapter: 'Introduction',
+    badge: 'Intro · §1–16',
+    subtitle: 'Babel or Jerusalem — the pivotal choice of our era',
+    cat: 'intro',
+    color: 0xc9a84c,
+    pos: [0, 0.2, 0],
+    size: 1.7,
+    quote: '«Either construct a new Tower of Babel or build the city in which God and humanity dwell together.»',
+    body: `
+      <p>The encyclical opens with a stark choice set before humanity: to build the Tower of Babel — a project of pride, uniformity and self-sufficiency that ends in confusion and dispersion — or to rebuild Jerusalem as Nehemiah did, piece by piece, through shared responsibility, prayer and the recognition that strength comes from the Lord.</p>
+      <blockquote>«The primary choice is not between a "yes" or "no" to technology, but rather between constructing Babel or rebuilding Jerusalem; between a power that claims to dominate the heavens and a people who work together in the presence of God.»</blockquote>
+      <h3>Babel Syndrome</h3>
+      <p>The Babel syndrome is the idolatry of profit that sacrifices the weak, a uniformity that neutralizes differences, and the pretense that a single language — even a digital one — can translate everything, including the mystery of the person, into data and performance.</p>
+      <h3>The Way of Nehemiah</h3>
+      <p>The way of Nehemiah highlights the importance of working together to make the City of God a safe place for returning exiles. It means transforming diversity into a resource and making listening and dialogue the common ground upon which to cultivate justice and fraternity.</p>
+      <blockquote>«Like Nehemiah, let us pray, plan wisely and work perseveringly, placing God at the forefront of our actions and the human person at the center of our choices.»</blockquote>
+      <div class="ref">Paragraphs 1–16 · Introduction</div>
+    `
+  },
+  {
+    id: 'living-tradition',
+    label: 'The Living Tradition',
+    chapter: 'Chapter One',
+    badge: 'Ch. I · §17–45',
+    subtitle: 'A Dynamic Approach Faithful to the Gospel',
+    cat: 'doctrine',
+    color: 0x4a8ab4,
+    pos: [-4.4, -1.2, 0.3],
+    size: 1.1,
+    quote: '«Social Doctrine is a process of shared discernment, not a handbook of norms.»',
+    body: `
+      <p>Chapter One traces how Social Doctrine has developed from Leo XIII's <em>Rerum Novarum</em> (1891) to the present, showing that it is not an inert set of concepts but a living corpus of truth that responds to the "new things" of each era.</p>
+      <blockquote>«In each era the res novae require that this teaching address historical questions in the light of revealed Truth. AI, too, should not be considered as merely yet another theme to be studied or a crisis to be managed, but rather as a development that challenges the categories of Social Doctrine from within.»</blockquote>
+      <h3>From Leo XIII to Francis</h3>
+      <p>The chapter reviews each major social encyclical: <em>Rerum Novarum</em> on labor and capital; <em>Quadragesimo Anno</em> on subsidiarity; <em>Gaudium et Spes</em> on the Church's role in the world; <em>Laborem Exercens</em> on the primacy of work; <em>Laudato Si'</em> on integral ecology; and <em>Fratelli Tutti</em> on universal fraternity.</p>
+      <blockquote>«The result is a harmonious, though not always linear, development that is marked by different emphases, progressive insights, and, at times, changes in perspective that do not break with what came before, but allow its implications to mature.»</blockquote>
+      <h3>Social Doctrine as Shared Discernment</h3>
+      <p>The truth is a gift to be shared, not a possession to be monopolized. The Church does not claim to offer "a definitive opinion" on specific technical questions, but recognizes the importance of listening to scientific research and encouraging honest debate while welcoming a diversity of opinions.</p>
+      <div class="ref">Paragraphs 17–45 · Chapter One</div>
+    `
+  },
+  {
+    id: 'human-dignity',
+    label: 'Human Dignity',
+    chapter: 'Chapter Two',
+    badge: 'Ch. II · §48–58',
+    subtitle: 'Image of the Triune God — Foundation of all rights',
+    cat: 'doctrine',
+    color: 0x4a8ab4,
+    pos: [4.3, -2.0, 0.4],
+    size: 1.3,
+    quote: '«Every human person possesses an infinite dignity, inalienably grounded in his or her very being.»',
+    body: `
+      <p>At the heart of the Church's Social Doctrine lies the affirmation that men and women are created in the image and likeness of the Triune God (Gen 1:26–27). Human dignity does not depend on abilities, wealth or position — it is a gift that precedes and transcends each person, endowed by God as an expression of his unfailing love.</p>
+      <blockquote>«Every human person possesses an infinite dignity, inalienably grounded in his or her very being, which prevails in and beyond every circumstance, state, or situation the person may ever encounter — always and without exception.»</blockquote>
+      <h3>Four Dimensions of Dignity</h3>
+      <p>The encyclical distinguishes between moral dignity (choices and actions), social dignity (living conditions), existential dignity (self-perception) and ontological dignity — the most profound level, the dignity that belongs to every human being simply by virtue of existing, of having been willed, created and loved by God.</p>
+      <h3>A Particular Warning</h3>
+      <p>Particularly insidious is the ideology that suggests every person must earn or justify his or her own worth, attributing greater value to those who are more efficient or effective. This reduces persons to a means of achieving results — a resource to be used and exploited.</p>
+      <blockquote>«The value of persons does not depend on what they achieve or produce. There are rights that apply to everyone simply by virtue of being human, and no human power can legitimately deny or arbitrarily limit them.»</blockquote>
+      <div class="ref">Paragraphs 48–58 · Chapter Two</div>
+    `
+  },
+  {
+    id: 'principles',
+    label: 'Five Principles',
+    chapter: 'Chapter Two',
+    badge: 'Ch. II · §59–85',
+    subtitle: 'Common Good, Subsidiarity, Solidarity, Social Justice, Universal Destination',
+    cat: 'doctrine',
+    color: 0x4a8ab4,
+    pos: [0.2, -2.6, -1.4],
+    size: 1.2,
+    quote: '«The whole is greater than the sum of its parts.»',
+    body: `
+      <p>Five interlocking principles form the architecture of Social Doctrine and become concrete criteria for evaluating AI and the digital revolution:</p>
+      <h3>The Common Good</h3>
+      <p>"The sum total of social conditions which allow people, either as groups or as individuals, to reach their fulfillment more fully and more easily." The common good is not the sum of individual benefits; it is a greater good that belongs to everyone and can only be achieved through collective effort.</p>
+      <h3>Universal Destination of Goods</h3>
+      <p>The earth's goods — including new forms of property such as patents, algorithms, digital platforms, technological infrastructure and data — are given by God to the entire human family. When these goods remain concentrated in the hands of a few, a new imbalance arises that contradicts this principle.</p>
+      <blockquote>«Data is the product of many contributors and should not be treated as something to be sold off or entrusted to a select few. We need to think creatively to manage data as a common or shared good.»</blockquote>
+      <h3>Subsidiarity</h3>
+      <p>Higher-level institutions must not supplant what lower-level entities can do. In the digital context: major technological actors that exercise de facto power over everyday life must not impose conditions from above in an opaque and unilateral manner.</p>
+      <h3>Solidarity</h3>
+      <p>"A way of making history" — a firm and persevering determination to strive for the common good, with particular attention to those most in need. Without solidarity, subsidiarity becomes mere protection of particular interests.</p>
+      <h3>Social Justice</h3>
+      <p>Justice concerns not only individual behavior but also the structures, mechanisms and systems that produce inequality almost automatically. In the digital age: preventing new forms of exclusion, opaque algorithms that perpetuate prejudice, and ensuring equal access to opportunities.</p>
+      <div class="ref">Paragraphs 59–89 · Chapter Two</div>
+    `
+  },
+  {
+    id: 'ai-tool',
+    label: 'AI — Tool & Risk',
+    chapter: 'Chapter Three',
+    badge: 'Ch. III · §90–111',
+    subtitle: 'Responsibility, Transparency and the Governance of AI',
+    cat: 'ai',
+    color: 0xc45a1a,
+    pos: [3.6, 3.6, 0.8],
+    size: 1.25,
+    quote: '«We cannot consider AI to be morally neutral.»',
+    body: `
+      <p>Current AI systems are more "cultivated" than "built": developers do not directly design every detail but create a framework within which intelligence "grows." Fundamental scientific aspects — internal representations and computational processes — remain largely unknown. AI does not undergo experiences, possess a body, feel joy or pain, or know what love, work or responsibility mean from within.</p>
+      <blockquote>«So-called artificial intelligences do not undergo experiences, do not possess a body, do not feel joy or pain, do not mature through relationships and do not know from within what love, work, friendship or responsibility mean. Nor do they have a moral conscience.»</blockquote>
+      <h3>Three Risks in Personal Use</h3>
+      <p>The ease with which results are obtained can encourage excessive reliance and weaken personal creativity. The apparent objectivity of responses can obscure cultural assumptions embedded in the system. The artificial imitation of human communication can create the illusion of a relationship with a real personal subject.</p>
+      <h3>Accountability and Governance</h3>
+      <p>When important decisions — employment, credit, access to services — are delegated to automated systems that do not know "compassion, mercy, forgiveness and above all the hope that people are able to change," new forms of exclusion emerge cloaked in a veneer of neutrality against which it becomes difficult to raise objections.</p>
+      <blockquote>«To disarm AI means freeing it from the mentality of "armed" competition — a race for ever more powerful algorithms driven by geopolitical or commercial dominance. It means freeing technology from monopolistic control and opening it to discussion and debate.»</blockquote>
+      <h3>The Environmental Cost</h3>
+      <p>Current AI systems require enormous amounts of energy and water, significantly influencing carbon dioxide emissions, and place heavy demands on natural resources. It is essential to develop more sustainable technological solutions that reduce environmental impact and help protect our common home.</p>
+      <div class="ref">Paragraphs 90–111 · Chapter Three</div>
+    `
+  },
+  {
+    id: 'transhumanism',
+    label: 'True Transcendence',
+    chapter: 'Chapter Three',
+    badge: 'Ch. III · §112–130',
+    subtitle: 'Christian Humanism vs. Transhumanism',
+    cat: 'ai',
+    color: 0xc45a1a,
+    pos: [-3.6, 4.3, 0.8],
+    size: 1.1,
+    quote: '«We become fully human when we become more than human — when we let God bring us beyond ourselves.»',
+    body: `
+      <p>Transhumanism envisions the enhancement of human beings through technology to increase performance and capabilities. Posthumanism, in its more radical forms, goes further — anticipating a threshold where humanity surpasses itself in a new evolutionary stage. Pope Leo XIV confronts this directly with the Christian understanding of transcendence.</p>
+      <blockquote>«If the human being is treated as something to be perfected or surpassed, it becomes easier to accept that some lives are less useful, less desirable or less worthy. "Necessary sacrifices" may begin to be justified, placing the burden on the most vulnerable in pursuit of a supposed optimization of the species.»</blockquote>
+      <h3>The Gift of Limitation</h3>
+      <p>Humanity flourishes not despite limitations, but often through them. Compassion, generosity, spiritual experience, the worship of God — these find their place precisely within our limitations. To eliminate suffering entirely would mean, in the end, extinguishing love and desire as well.</p>
+      <blockquote>«We carry within us lessons that leave their mark like scars, the memories of a journey shaped by freedom and failure, dreams and disappointments. It is only thanks to the interplay of these elements that the wonders of the soul occur within us, allowing us to sense the richness of our humanity.»</blockquote>
+      <h3>Two Cities, Two Loves</h3>
+      <p>Saint Augustine described history as a struggle between two loves: the love of God even to the contempt of self, versus the love of self even to the contempt of God. The age of AI is no exception: the construction of Babel or the rebuilding of Jerusalem begins within each one of us.</p>
+      <div class="ref">Paragraphs 112–130 · Chapter Three</div>
+    `
+  },
+  {
+    id: 'truth',
+    label: 'Truth as Common Good',
+    chapter: 'Chapter Four',
+    badge: 'Ch. IV · §131–147',
+    subtitle: 'An Ecology of Communication and Education',
+    cat: 'society',
+    color: 0x5a9a7a,
+    pos: [2.6, -1.4, 2.0],
+    size: 1.0,
+    quote: '«Truth is not the property of those with power or influence.»',
+    body: `
+      <p>Digital platforms and AI systems are driving profound changes in public communication. Disinformation finds a powerful amplifier in AI. The ability to manipulate content, images and videos exposes people to biased or misleading perspectives. When reason seriously examines human nature, it is capable of discovering values that apply to everyone — but this foundation is increasingly abandoned.</p>
+      <blockquote>«Once the idea of a universal truth about the good, knowable by human reason, is lost, inevitably the notion of conscience also changes. Indifference to truth leads, slowly but surely, to a descent into totalitarianism.»</blockquote>
+      <h3>An Ecology of Communication</h3>
+      <p>On the level of public policy: norms so that content selection becomes more transparent. For society: strengthening intermediary organizations, serious journalism and forums where reasoned argumentation carries more weight than immediate reaction. For families and schools: formation in the proper and critical use of digital tools.</p>
+      <h3>The Challenge to Education</h3>
+      <p>The speed and ease with which answers can be obtained risk extinguishing the desire to ask questions. As Plato wrote, the deepest things are learned only after much time and effort, by engaging in discussion with others, striking upon ideas together like flint until the spark of understanding is kindled within us.</p>
+      <blockquote>«We must learn how to exercise restraint in the use of AI and protect our young people from the promise of the perfect machine — from the subtle temptation which renders human thought seemingly superfluous precisely when it is most needed.»</blockquote>
+      <div class="ref">Paragraphs 131–147 · Chapter Four</div>
+    `
+  },
+  {
+    id: 'work',
+    label: 'Dignity of Work',
+    chapter: 'Chapter Four',
+    badge: 'Ch. IV · §148–169',
+    subtitle: 'Work, Unemployment and an Economy that Values Dignity',
+    cat: 'society',
+    color: 0x5a9a7a,
+    pos: [-2.6, -3.7, 1.4],
+    size: 1.1,
+    quote: '«It is not possible to rely solely on the "invisible hand" of the market.»',
+    body: `
+      <p>Work is not simply an instrument; it expresses and enhances the dignity of our lives. It is a requirement of the human condition, a normal path toward maturity, development and personal fulfilment. Saint Benedict united prayer and work, showing daily activity to be part of the human response to God's call.</p>
+      <blockquote>«AI frequently forces workers to adapt to the speed and demands of machines, rather than machines being designed to support those who work. Contrary to the advertised benefits, current approaches can paradoxically de-skill workers, subject them to automated surveillance and relegate them to rigid and repetitive tasks.»</blockquote>
+      <h3>The Problem of Unemployment</h3>
+      <p>Unemployment is a grave evil. Amid the "fourth industrial revolution," innovation is often pursued solely for reducing costs and increasing profits. A society that guarantees employment to only a small fraction risks exposing many to forced inactivity and the absence of daily tasks — resulting in human and cultural impoverishment.</p>
+      <h3>Moving Beyond GDP</h3>
+      <p>It is important to move beyond metrics of development tied to Gross Domestic Product, since these systematically neglect aspects essential to wellbeing. New parameters must allow comprehensive assessment of how decisions impact the dignity of work, shared prosperity, inequality reduction and environmental protection.</p>
+      <blockquote>«Justice concerns every phase of economic activity, from resource acquisition to financing, from production to consumption; every choice has moral consequences.»</blockquote>
+      <div class="ref">Paragraphs 148–169 · Chapter Four</div>
+    `
+  },
+  {
+    id: 'freedom',
+    label: 'Freedom & New Slaveries',
+    chapter: 'Chapter Four',
+    badge: 'Ch. IV · §170–179',
+    subtitle: 'Digital Dependencies, Exploitation and Colonial Data Extraction',
+    cat: 'society',
+    color: 0x5a9a7a,
+    pos: [-2.2, 1.6, 2.2],
+    size: 1.0,
+    quote: '«The bodies of these people are scarred so that computational flow may continue uninterruptedly.»',
+    body: `
+      <p>The "digital attention economy" designs platforms to capture users' time and attention, exploiting their vulnerabilities and weakening their inner freedom. When business models thrive on human weakness, the person is treated as a means rather than an end.</p>
+      <blockquote>«Nothing in the world of AI is immaterial or magical. Every seemingly immediate and flawless response is the result of a long chain of mediation involving vast networks of natural resources, energy infrastructure and, above all, people.»</blockquote>
+      <h3>Hidden Labor</h3>
+      <p>A significant part of the digital economy relies on the silent work of millions of people engaged in data labeling, model training and content moderation — often involving disturbing material. In many cases, these workers are young people, predominantly women, working under demanding conditions for minimal wages.</p>
+      <h3>Digital Colonialism</h3>
+      <p>Colonialism now appropriates data, transforming personal lives into exploitable information. Health data, epidemiological profiles, genetic maps — these are the new "rare earths" of power, collected under the pretext of aid or research. Those who control the health data of entire peoples possess structural leverage over their future.</p>
+      <blockquote>«In name of the Church, I sincerely ask for pardon for the wound of slavery in Christian memory. This memory of past complicity becomes a call to vigilance against the new forms of slavery we must denounce today, clearly and firmly.»</blockquote>
+      <div class="ref">Paragraphs 170–179 · Chapter Four</div>
+    `
+  },
+  {
+    id: 'culture-power',
+    label: 'Culture of Power',
+    chapter: 'Chapter Five',
+    badge: 'Ch. V · §182–209',
+    subtitle: 'War, AI Weapons, and the Crisis of Multilateralism',
+    cat: 'peace',
+    color: 0x8b1a1a,
+    pos: [0.5, 6.2, -0.5],
+    size: 1.15,
+    quote: '«No algorithm can make war morally acceptable.»',
+    body: `
+      <p>The digital revolution is changing the nature of conflict. AI acts as an accelerating factor: it can lower the threshold for the use of force, shield people from responsibility and foster a culture in which the enemy is reduced to a statistic and the victim to "collateral damage."</p>
+      <blockquote>«AI does not remove the intrinsic inhumanity of conflict; it can only bring about conflict more quickly and render it more impersonal, lowering the threshold for resorting to violence and transforming defense into threat prediction, thus reducing victims to data.»</blockquote>
+      <h3>The Normalization of War</h3>
+      <p>We are witnessing a troubling revival of war as an instrument of international politics, while the ethical principles that had previously limited its use are being eroded. Historical memory fades. The "just war" theory, which has all too often been used to justify any kind of war, is now outdated.</p>
+      <h3>Autonomous Weapons</h3>
+      <p>It is not permissible to entrust lethal or otherwise irreversible decisions to artificial systems. The decision to use lethal force cannot be delegated to opaque or automated processes but must remain under effective, self-aware and responsible human control. A shared international framework must curb the technological arms race.</p>
+      <blockquote>«Moral judgment cannot be reduced to calculation, for it involves conscience, personal responsibility and the recognition of the other as a person. Certain non-negotiable requirements follow: accountability, human control, and protection of civilians.»</blockquote>
+      <div class="ref">Paragraphs 182–209 · Chapter Five</div>
+    `
+  },
+  {
+    id: 'civilization-love',
+    label: 'Civilization of Love',
+    chapter: 'Chapter Five',
+    badge: 'Ch. V · §210–220',
+    subtitle: 'Building Peace Through Justice, Dialogue and Hope',
+    cat: 'peace',
+    color: 0x8b1a1a,
+    pos: [0, -5.8, -0.6],
+    size: 1.1,
+    quote: '«The civilization of love is no naïve utopia, but a demanding project.»',
+    body: `
+      <p>Against the culture of power stands the civilization of love — a social order in which justice and charity are intertwined and love becomes the guiding principle of economic, political and cultural life. Goodness grows silently from the earth: "Behold, I am doing a new thing; now it springs forth, do you not perceive it?" (Is 43:19).</p>
+      <blockquote>«It is not our part to master all the tides of the world, but to do what is in us for the succour of those years wherein we are set, uprooting the evil in the fields that we know, so that those who live after may have clean earth to till.» — J.R.R. Tolkien</blockquote>
+      <h3>Five Paths</h3>
+      <p><strong>Disarm words:</strong> "Let us disarm words and we will help to disarm the world." <strong>Build peace through justice:</strong> "justice and peace have embraced" — perform the works of justice. <strong>Adopt the perspective of victims.</strong> <strong>Cultivate a healthy realism.</strong> <strong>Revive dialogue and multilateralism.</strong></p>
+      <h3>The Magnificat</h3>
+      <p>The encyclical closes with Mary's song of hope — the Magnificat — as the model for how Christianity faces the powers of its age: with magnanimity, with praise, and with trust that God "has scattered the proud in the imagination of their hearts" and "has lifted up the humble."</p>
+      <blockquote>«The "rejected stones" — the poor, the sick, the migrants and the least among us — will become the cornerstone, and a solid, welcoming common home will emerge on the earth, where love and faithfulness will finally meet, and righteousness and peace will embrace.»</blockquote>
+      <div class="ref">Paragraphs 210–220 · Chapter Five and Conclusion</div>
+    `
+  }
+];
+
+const NODES_IT = [
+  {
+    id: 'construction',
+    label: 'Il cantiere',
+    chapter: 'Introduzione',
+    badge: 'Intro · §1–16',
+    subtitle: 'Babele o Gerusalemme — la scelta cruciale della nostra epoca',
+    cat: 'intro',
+    color: 0xc9a84c,
+    pos: [0, 0.2, 0],
+    size: 1.7,
+    quote: '«Costruire una nuova Torre di Babele oppure edificare la città in cui Dio e l\'umanità abitano insieme.»',
+    body: `
+      <p>L\'enciclica si apre con una scelta netta posta davanti all\'umanità: costruire la Torre di Babele — un progetto di orgoglio, uniformità e autosufficienza che finisce nella confusione e nella dispersione — oppure riedificare Gerusalemme come fece Neemia, pietra dopo pietra, attraverso la responsabilità condivisa, la preghiera e il riconoscimento che la forza viene dal Signore.</p>
+      <blockquote>«La scelta primaria non è tra un "sì" o un "no" alla tecnologia, ma piuttosto tra costruire Babele o riedificare Gerusalemme; tra un potere che pretende di dominare i cieli e un popolo che lavora insieme alla presenza di Dio.»</blockquote>
+      <h3>La sindrome di Babele</h3>
+      <p>La sindrome di Babele è l\'idolatria del profitto che sacrifica i deboli, un\'uniformità che neutralizza le differenze e la pretesa che un\'unica lingua — anche digitale — possa tradurre tutto, compreso il mistero della persona, in dati e prestazioni.</p>
+      <h3>La via di Neemia</h3>
+      <p>La via di Neemia mette in luce l\'importanza di lavorare insieme per fare della Città di Dio un luogo sicuro per gli esuli che ritornano. Significa trasformare la diversità in risorsa e fare dell\'ascolto e del dialogo il terreno comune su cui coltivare giustizia e fraternità.</p>
+      <blockquote>«Come Neemia, preghiamo, progettiamo con saggezza e lavoriamo con perseveranza, ponendo Dio al primo posto nelle nostre azioni e la persona umana al centro delle nostre scelte.»</blockquote>
+      <div class="ref">Paragrafi 1–16 · Introduzione</div>
+    `
+  },
+  {
+    id: 'living-tradition',
+    label: 'La tradizione viva',
+    chapter: 'Capitolo Primo',
+    badge: 'Cap. I · §17–45',
+    subtitle: 'Un approccio dinamico, fedele al Vangelo',
+    cat: 'doctrine',
+    color: 0x4a8ab4,
+    pos: [-4.4, -1.2, 0.3],
+    size: 1.1,
+    quote: '«La Dottrina sociale è un processo di discernimento condiviso, non un manuale di norme.»',
+    body: `
+      <p>Il primo capitolo ripercorre lo sviluppo della Dottrina sociale dalla <em>Rerum Novarum</em> di Leone XIII (1891) ad oggi, mostrando che non è un insieme inerte di concetti ma un corpo vivo di verità che risponde alle "cose nuove" di ogni epoca.</p>
+      <blockquote>«In ogni epoca le res novae esigono che questo insegnamento affronti le questioni storiche alla luce della Verità rivelata. Anche l\'IA non va considerata semplicemente come l\'ennesimo tema da studiare o una crisi da gestire, ma come uno sviluppo che sfida dall\'interno le categorie della Dottrina sociale.»</blockquote>
+      <h3>Da Leone XIII a Francesco</h3>
+      <p>Il capitolo rilegge ogni grande enciclica sociale: la <em>Rerum Novarum</em> sul lavoro e il capitale; la <em>Quadragesimo Anno</em> sulla sussidiarietà; la <em>Gaudium et Spes</em> sul ruolo della Chiesa nel mondo; la <em>Laborem Exercens</em> sul primato del lavoro; la <em>Laudato Si\'</em> sull\'ecologia integrale; e la <em>Fratelli Tutti</em> sulla fraternità universale.</p>
+      <blockquote>«Il risultato è uno sviluppo armonioso, anche se non sempre lineare, segnato da accenti diversi, da intuizioni progressive e, a volte, da cambiamenti di prospettiva che non rompono con ciò che li ha preceduti, ma ne lasciano maturare le implicazioni.»</blockquote>
+      <h3>La Dottrina sociale come discernimento condiviso</h3>
+      <p>La verità è un dono da condividere, non un possesso da monopolizzare. La Chiesa non pretende di offrire "un\'opinione definitiva" su specifiche questioni tecniche, ma riconosce l\'importanza di ascoltare la ricerca scientifica e di incoraggiare un dibattito onesto, accogliendo una pluralità di opinioni.</p>
+      <div class="ref">Paragrafi 17–45 · Capitolo Primo</div>
+    `
+  },
+  {
+    id: 'human-dignity',
+    label: 'La dignità umana',
+    chapter: 'Capitolo Secondo',
+    badge: 'Cap. II · §48–58',
+    subtitle: 'Immagine del Dio Trino — fondamento di ogni diritto',
+    cat: 'doctrine',
+    color: 0x4a8ab4,
+    pos: [4.3, -2.0, 0.4],
+    size: 1.3,
+    quote: '«Ogni persona umana possiede una dignità infinita, inalienabilmente radicata nel suo stesso essere.»',
+    body: `
+      <p>Al cuore della Dottrina sociale della Chiesa sta l\'affermazione che l\'uomo e la donna sono creati a immagine e somiglianza del Dio Trino (Gen 1,26–27). La dignità umana non dipende dalle capacità, dalla ricchezza o dalla posizione — è un dono che precede e trascende ogni persona, conferito da Dio come espressione del suo amore che non viene meno.</p>
+      <blockquote>«Ogni persona umana possiede una dignità infinita, inalienabilmente radicata nel suo stesso essere, che prevale in ogni circostanza, stato o situazione la persona possa mai incontrare, e al di là di essi — sempre e senza eccezione.»</blockquote>
+      <h3>Quattro dimensioni della dignità</h3>
+      <p>L\'enciclica distingue tra dignità morale (scelte e azioni), dignità sociale (condizioni di vita), dignità esistenziale (percezione di sé) e dignità ontologica — il livello più profondo, la dignità che appartiene a ogni essere umano per il solo fatto di esistere, di essere stato voluto, creato e amato da Dio.</p>
+      <h3>Un avvertimento particolare</h3>
+      <p>Particolarmente insidiosa è l\'ideologia che suggerisce che ogni persona debba guadagnare o giustificare il proprio valore, attribuendo maggiore valore a chi è più efficiente o efficace. Ciò riduce le persone a mezzo per ottenere risultati — una risorsa da usare e sfruttare.</p>
+      <blockquote>«Il valore delle persone non dipende da ciò che realizzano o producono. Vi sono diritti che spettano a tutti per il solo fatto di essere umani, e nessun potere umano può legittimamente negarli o limitarli arbitrariamente.»</blockquote>
+      <div class="ref">Paragrafi 48–58 · Capitolo Secondo</div>
+    `
+  },
+  {
+    id: 'principles',
+    label: 'I cinque principi',
+    chapter: 'Capitolo Secondo',
+    badge: 'Cap. II · §59–85',
+    subtitle: 'Bene comune, sussidiarietà, solidarietà, giustizia sociale, destinazione universale',
+    cat: 'doctrine',
+    color: 0x4a8ab4,
+    pos: [0.2, -2.6, -1.4],
+    size: 1.2,
+    quote: '«Il tutto è superiore alla somma delle parti.»',
+    body: `
+      <p>Cinque principi interconnessi formano l\'architettura della Dottrina sociale e diventano criteri concreti per valutare l\'IA e la rivoluzione digitale:</p>
+      <h3>Il bene comune</h3>
+      <p>"L\'insieme di quelle condizioni della vita sociale che permettono alle persone, ai gruppi e ai singoli, di raggiungere la propria perfezione più pienamente e più speditamente." Il bene comune non è la somma dei benefici individuali; è un bene maggiore che appartiene a tutti e si può raggiungere solo con uno sforzo collettivo.</p>
+      <h3>La destinazione universale dei beni</h3>
+      <p>I beni della terra — comprese le nuove forme di proprietà come brevetti, algoritmi, piattaforme digitali, infrastrutture tecnologiche e dati — sono donati da Dio all\'intera famiglia umana. Quando questi beni restano concentrati nelle mani di pochi, sorge un nuovo squilibrio che contraddice questo principio.</p>
+      <blockquote>«I dati sono il prodotto di molti contributori e non dovrebbero essere trattati come qualcosa da svendere o affidare a pochi eletti. Occorre pensare in modo creativo per gestire i dati come un bene comune o condiviso.»</blockquote>
+      <h3>La sussidiarietà</h3>
+      <p>Le istituzioni di livello superiore non devono soppiantare ciò che le realtà inferiori possono fare. Nel contesto digitale: i grandi attori tecnologici che esercitano un potere di fatto sulla vita quotidiana non devono imporre condizioni dall\'alto in modo opaco e unilaterale.</p>
+      <h3>La solidarietà</h3>
+      <p>"Un modo di fare la storia" — una determinazione ferma e perseverante a impegnarsi per il bene comune, con particolare attenzione ai più bisognosi. Senza solidarietà, la sussidiarietà diventa mera tutela di interessi particolari.</p>
+      <h3>La giustizia sociale</h3>
+      <p>La giustizia non riguarda solo i comportamenti individuali, ma anche le strutture, i meccanismi e i sistemi che producono disuguaglianza quasi automaticamente. Nell\'età digitale: prevenire nuove forme di esclusione, algoritmi opachi che perpetuano i pregiudizi, e garantire parità di accesso alle opportunità.</p>
+      <div class="ref">Paragrafi 59–89 · Capitolo Secondo</div>
+    `
+  },
+  {
+    id: 'ai-tool',
+    label: 'IA — strumento e rischio',
+    chapter: 'Capitolo Terzo',
+    badge: 'Cap. III · §90–111',
+    subtitle: 'Responsabilità, trasparenza e governance dell\'IA',
+    cat: 'ai',
+    color: 0xc45a1a,
+    pos: [3.6, 3.6, 0.8],
+    size: 1.25,
+    quote: '«Non possiamo considerare l\'IA moralmente neutra.»',
+    body: `
+      <p>Gli attuali sistemi di IA sono più "coltivati" che "costruiti": gli sviluppatori non progettano direttamente ogni dettaglio, ma creano un quadro entro cui l\'intelligenza "cresce". Aspetti scientifici fondamentali — le rappresentazioni interne e i processi computazionali — restano in gran parte sconosciuti. L\'IA non fa esperienze, non possiede un corpo, non prova gioia o dolore, né sa dall\'interno cosa significhino amore, lavoro o responsabilità.</p>
+      <blockquote>«Le cosiddette intelligenze artificiali non fanno esperienze, non possiedono un corpo, non provano gioia o dolore, non maturano attraverso le relazioni e non sanno dall\'interno cosa significhino amore, lavoro, amicizia o responsabilità. Né hanno una coscienza morale.»</blockquote>
+      <h3>Tre rischi nell\'uso personale</h3>
+      <p>La facilità con cui si ottengono risultati può incoraggiare un\'eccessiva dipendenza e indebolire la creatività personale. L\'apparente oggettività delle risposte può occultare assunti culturali incorporati nel sistema. L\'imitazione artificiale della comunicazione umana può creare l\'illusione di una relazione con un vero soggetto personale.</p>
+      <h3>Responsabilità e governance</h3>
+      <p>Quando decisioni importanti — l\'impiego, il credito, l\'accesso ai servizi — sono delegate a sistemi automatizzati che non conoscono "la compassione, la misericordia, il perdono e soprattutto la speranza che le persone possano cambiare", emergono nuove forme di esclusione ammantate di una parvenza di neutralità, contro cui diventa difficile sollevare obiezioni.</p>
+      <blockquote>«Disarmare l\'IA significa liberarla dalla mentalità della competizione "armata" — una corsa ad algoritmi sempre più potenti mossa dal dominio geopolitico o commerciale. Significa liberare la tecnologia dal controllo monopolistico e aprirla alla discussione e al dibattito.»</blockquote>
+      <h3>Il costo ambientale</h3>
+      <p>Gli attuali sistemi di IA richiedono enormi quantità di energia e acqua, influenzando in modo significativo le emissioni di anidride carbonica, e gravano pesantemente sulle risorse naturali. È essenziale sviluppare soluzioni tecnologiche più sostenibili che riducano l\'impatto ambientale e aiutino a custodire la nostra casa comune.</p>
+      <div class="ref">Paragrafi 90–111 · Capitolo Terzo</div>
+    `
+  },
+  {
+    id: 'transhumanism',
+    label: 'La vera trascendenza',
+    chapter: 'Capitolo Terzo',
+    badge: 'Cap. III · §112–130',
+    subtitle: 'Umanesimo cristiano contro transumanesimo',
+    cat: 'ai',
+    color: 0xc45a1a,
+    pos: [-3.6, 4.3, 0.8],
+    size: 1.1,
+    quote: '«Diventiamo pienamente umani quando diventiamo più che umani — quando lasciamo che Dio ci conduca oltre noi stessi.»',
+    body: `
+      <p>Il transumanesimo prospetta il potenziamento dell\'essere umano attraverso la tecnologia per accrescerne prestazioni e capacità. Il postumanesimo, nelle sue forme più radicali, va oltre — anticipando una soglia in cui l\'umanità supera se stessa in un nuovo stadio evolutivo. Papa Leone XIV lo affronta direttamente con la comprensione cristiana della trascendenza.</p>
+      <blockquote>«Se l\'essere umano è trattato come qualcosa da perfezionare o da superare, diventa più facile accettare che alcune vite siano meno utili, meno desiderabili o meno degne. Si comincia a giustificare "sacrifici necessari", scaricando il peso sui più vulnerabili in nome di una presunta ottimizzazione della specie.»</blockquote>
+      <h3>Il dono del limite</h3>
+      <p>L\'umanità fiorisce non malgrado i limiti, ma spesso attraverso di essi. La compassione, la generosità, l\'esperienza spirituale, l\'adorazione di Dio — trovano il loro posto proprio dentro i nostri limiti. Eliminare del tutto la sofferenza significherebbe, alla fine, spegnere anche l\'amore e il desiderio.</p>
+      <blockquote>«Portiamo dentro di noi lezioni che lasciano il segno come cicatrici, i ricordi di un cammino plasmato dalla libertà e dal fallimento, dai sogni e dalle delusioni. È solo grazie all\'intreccio di questi elementi che in noi avvengono le meraviglie dell\'anima, permettendoci di intuire la ricchezza della nostra umanità.»</blockquote>
+      <h3>Due città, due amori</h3>
+      <p>Sant\'Agostino descrisse la storia come una lotta tra due amori: l\'amore di Dio fino al disprezzo di sé, contro l\'amore di sé fino al disprezzo di Dio. L\'età dell\'IA non fa eccezione: la costruzione di Babele o la riedificazione di Gerusalemme comincia dentro ciascuno di noi.</p>
+      <div class="ref">Paragrafi 112–130 · Capitolo Terzo</div>
+    `
+  },
+  {
+    id: 'truth',
+    label: 'La verità come bene comune',
+    chapter: 'Capitolo Quarto',
+    badge: 'Cap. IV · §131–147',
+    subtitle: 'Un\'ecologia della comunicazione e dell\'educazione',
+    cat: 'society',
+    color: 0x5a9a7a,
+    pos: [2.6, -1.4, 2.0],
+    size: 1.0,
+    quote: '«La verità non è proprietà di chi detiene potere o influenza.»',
+    body: `
+      <p>Le piattaforme digitali e i sistemi di IA stanno guidando profondi cambiamenti nella comunicazione pubblica. La disinformazione trova nell\'IA un potente amplificatore. La capacità di manipolare contenuti, immagini e video espone le persone a prospettive distorte o ingannevoli. Quando la ragione esamina seriamente la natura umana, è in grado di scoprire valori validi per tutti — ma questo fondamento è sempre più abbandonato.</p>
+      <blockquote>«Una volta smarrita l\'idea di una verità universale sul bene, conoscibile dalla ragione umana, inevitabilmente cambia anche la nozione di coscienza. L\'indifferenza alla verità conduce, lentamente ma inesorabilmente, a una deriva verso il totalitarismo.»</blockquote>
+      <h3>Un\'ecologia della comunicazione</h3>
+      <p>Sul piano delle politiche pubbliche: norme perché la selezione dei contenuti diventi più trasparente. Per la società: rafforzare le organizzazioni intermedie, il giornalismo serio e i luoghi in cui l\'argomentazione ragionata pesa più della reazione immediata. Per le famiglie e le scuole: la formazione all\'uso corretto e critico degli strumenti digitali.</p>
+      <h3>La sfida all\'educazione</h3>
+      <p>La rapidità e la facilità con cui si ottengono risposte rischiano di spegnere il desiderio di porre domande. Come scriveva Platone, le cose più profonde si apprendono solo dopo molto tempo e fatica, discutendo con gli altri, battendo insieme le idee come selci finché in noi non si accende la scintilla della comprensione.</p>
+      <blockquote>«Dobbiamo imparare a esercitare la sobrietà nell\'uso dell\'IA e a proteggere i nostri giovani dalla promessa della macchina perfetta — dalla sottile tentazione che rende il pensiero umano apparentemente superfluo proprio quando è più necessario.»</blockquote>
+      <div class="ref">Paragrafi 131–147 · Capitolo Quarto</div>
+    `
+  },
+  {
+    id: 'work',
+    label: 'La dignità del lavoro',
+    chapter: 'Capitolo Quarto',
+    badge: 'Cap. IV · §148–169',
+    subtitle: 'Lavoro, disoccupazione e un\'economia che valorizza la dignità',
+    cat: 'society',
+    color: 0x5a9a7a,
+    pos: [-2.6, -3.7, 1.4],
+    size: 1.1,
+    quote: '«Non è possibile affidarsi unicamente alla "mano invisibile" del mercato.»',
+    body: `
+      <p>Il lavoro non è semplicemente uno strumento; esprime ed esalta la dignità della nostra vita. È un\'esigenza della condizione umana, una via normale verso la maturità, lo sviluppo e la realizzazione personale. San Benedetto unì preghiera e lavoro, mostrando che l\'attività quotidiana è parte della risposta umana alla chiamata di Dio.</p>
+      <blockquote>«L\'IA spesso costringe i lavoratori ad adattarsi alla velocità e alle esigenze delle macchine, anziché progettare le macchine per sostenere chi lavora. Contrariamente ai benefici pubblicizzati, gli approcci attuali possono paradossalmente dequalificare i lavoratori, sottoporli a sorveglianza automatizzata e relegarli a mansioni rigide e ripetitive.»</blockquote>
+      <h3>Il problema della disoccupazione</h3>
+      <p>La disoccupazione è un grave male. Nella "quarta rivoluzione industriale", l\'innovazione è spesso perseguita unicamente per ridurre i costi e accrescere i profitti. Una società che garantisce l\'impiego solo a una piccola parte rischia di esporre molti all\'inattività forzata e all\'assenza di compiti quotidiani — con un impoverimento umano e culturale.</p>
+      <h3>Oltre il PIL</h3>
+      <p>È importante andare oltre le metriche di sviluppo legate al Prodotto Interno Lordo, poiché trascurano sistematicamente aspetti essenziali del benessere. Nuovi parametri devono permettere di valutare in modo complessivo come le decisioni incidano sulla dignità del lavoro, sulla prosperità condivisa, sulla riduzione delle disuguaglianze e sulla tutela dell\'ambiente.</p>
+      <blockquote>«La giustizia riguarda ogni fase dell\'attività economica, dall\'acquisizione delle risorse al finanziamento, dalla produzione al consumo; ogni scelta ha conseguenze morali.»</blockquote>
+      <div class="ref">Paragrafi 148–169 · Capitolo Quarto</div>
+    `
+  },
+  {
+    id: 'freedom',
+    label: 'Libertà e nuove schiavitù',
+    chapter: 'Capitolo Quarto',
+    badge: 'Cap. IV · §170–179',
+    subtitle: 'Dipendenze digitali, sfruttamento ed estrazione coloniale dei dati',
+    cat: 'society',
+    color: 0x5a9a7a,
+    pos: [-2.2, 1.6, 2.2],
+    size: 1.0,
+    quote: '«I corpi di queste persone vengono segnati affinché il flusso computazionale possa continuare ininterrotto.»',
+    body: `
+      <p>L\'"economia digitale dell\'attenzione" progetta le piattaforme per catturare il tempo e l\'attenzione degli utenti, sfruttandone le vulnerabilità e indebolendone la libertà interiore. Quando i modelli di business prosperano sulla debolezza umana, la persona è trattata come mezzo anziché come fine.</p>
+      <blockquote>«Nulla nel mondo dell\'IA è immateriale o magico. Ogni risposta apparentemente immediata e impeccabile è il risultato di una lunga catena di mediazioni che coinvolge vaste reti di risorse naturali, infrastrutture energetiche e, soprattutto, persone.»</blockquote>
+      <h3>Il lavoro nascosto</h3>
+      <p>Una parte rilevante dell\'economia digitale si regge sul lavoro silenzioso di milioni di persone impegnate nell\'etichettatura dei dati, nell\'addestramento dei modelli e nella moderazione dei contenuti — spesso a contatto con materiale disturbante. In molti casi si tratta di giovani, in prevalenza donne, che lavorano in condizioni gravose per salari minimi.</p>
+      <h3>Il colonialismo digitale</h3>
+      <p>Il colonialismo oggi si appropria dei dati, trasformando le vite personali in informazione sfruttabile. Dati sanitari, profili epidemiologici, mappe genetiche — sono le nuove "terre rare" del potere, raccolte con il pretesto dell\'aiuto o della ricerca. Chi controlla i dati sanitari di interi popoli detiene una leva strutturale sul loro futuro.</p>
+      <blockquote>«A nome della Chiesa chiedo sinceramente perdono per la ferita della schiavitù nella memoria cristiana. Questa memoria della complicità passata diventa un appello alla vigilanza contro le nuove forme di schiavitù che dobbiamo denunciare oggi, con chiarezza e fermezza.»</blockquote>
+      <div class="ref">Paragrafi 170–179 · Capitolo Quarto</div>
+    `
+  },
+  {
+    id: 'culture-power',
+    label: 'La cultura del potere',
+    chapter: 'Capitolo Quinto',
+    badge: 'Cap. V · §182–209',
+    subtitle: 'Guerra, armi con IA e la crisi del multilateralismo',
+    cat: 'peace',
+    color: 0x8b1a1a,
+    pos: [0.5, 6.2, -0.5],
+    size: 1.15,
+    quote: '«Nessun algoritmo può rendere la guerra moralmente accettabile.»',
+    body: `
+      <p>La rivoluzione digitale sta cambiando la natura del conflitto. L'IA agisce come fattore di accelerazione: può abbassare la soglia per il ricorso alla forza, schermare le persone dalla responsabilità e alimentare una cultura in cui il nemico è ridotto a una statistica e la vittima a "danno collaterale".</p>
+      <blockquote>«L'IA non rimuove l'intrinseca disumanità del conflitto; può solo provocarlo più rapidamente e renderlo più impersonale, abbassando la soglia del ricorso alla violenza e trasformando la difesa in previsione delle minacce, riducendo così le vittime a dati.»</blockquote>
+      <h3>La normalizzazione della guerra</h3>
+      <p>Assistiamo a un inquietante ritorno della guerra come strumento della politica internazionale, mentre si erodono i principi etici che ne avevano in precedenza limitato l'uso. La memoria storica svanisce. La teoria della "guerra giusta", troppo spesso usata per giustificare qualsiasi tipo di guerra, è ormai superata.</p>
+      <h3>Armi autonome</h3>
+      <p>Non è lecito affidare a sistemi artificiali decisioni letali o comunque irreversibili. La decisione di usare la forza letale non può essere delegata a processi opachi o automatizzati, ma deve rimanere sotto un controllo umano effettivo, consapevole e responsabile. Un quadro internazionale condiviso deve frenare la corsa tecnologica agli armamenti.</p>
+      <blockquote>«Il giudizio morale non può essere ridotto a calcolo, poiché coinvolge la coscienza, la responsabilità personale e il riconoscimento dell'altro come persona. Ne derivano alcune esigenze non negoziabili: responsabilità, controllo umano e protezione dei civili.»</blockquote>
+      <div class="ref">Paragrafi 182–209 · Capitolo Quinto</div>
+    `
+  },
+  {
+    id: 'civilization-love',
+    label: 'La civiltà dell’amore',
+    chapter: 'Capitolo Quinto',
+    badge: 'Cap. V · §210–220',
+    subtitle: 'Costruire la pace attraverso giustizia, dialogo e speranza',
+    cat: 'peace',
+    color: 0x8b1a1a,
+    pos: [0, -5.8, -0.6],
+    size: 1.1,
+    quote: '«La civiltà dell’amore non è un’ingenua utopia, ma un progetto esigente.»',
+    body: `
+      <p>Alla cultura del potere si oppone la civiltà dell'amore — un ordine sociale in cui giustizia e carità si intrecciano e l'amore diventa il principio guida della vita economica, politica e culturale. Il bene cresce silenziosamente dalla terra: "Ecco, faccio una cosa nuova: proprio ora germoglia, non ve ne accorgete?" (Is 43,19).</p>
+      <blockquote>«Non spetta a noi dominare tutte le maree del mondo, ma fare ciò che è in nostro potere per soccorrere gli anni in cui siamo posti, sradicando il male nei campi che conosciamo, affinché coloro che vivranno dopo abbiano terra pulita da coltivare.» — J.R.R. Tolkien</blockquote>
+      <h3>Cinque vie</h3>
+      <p><strong>Disarmare le parole:</strong> "Disarmiamo le parole e aiuteremo a disarmare il mondo." <strong>Costruire la pace attraverso la giustizia:</strong> "giustizia e pace si sono baciate" — compiere le opere della giustizia. <strong>Assumere la prospettiva delle vittime.</strong> <strong>Coltivare un sano realismo.</strong> <strong>Far rivivere il dialogo e il multilateralismo.</strong></p>
+      <h3>Il Magnificat</h3>
+      <p>L'enciclica si chiude con il canto di speranza di Maria — il Magnificat — come modello del modo in cui il cristianesimo affronta i poteri del proprio tempo: con magnanimità, con lode e con la fiducia che Dio "ha disperso i superbi nei pensieri del loro cuore" e "ha innalzato gli umili".</p>
+      <blockquote>«Le "pietre scartate" — i poveri, i malati, i migranti e gli ultimi tra noi — diventeranno la pietra angolare, e sorgerà sulla terra una casa comune solida e accogliente, dove finalmente amore e fedeltà si incontreranno, e giustizia e pace si baceranno.»</blockquote>
+      <div class="ref">Paragrafi 210–220 · Capitolo Quinto e Conclusione</div>
+    `
+  }
+];
+
+const NODES = (LANG === 'it') ? NODES_IT : NODES_EN;
+
+const EDGES = [
+  ['construction', 'living-tradition'],
+  ['construction', 'human-dignity'],
+  ['construction', 'ai-tool'],
+  ['construction', 'civilization-love'],
+  ['living-tradition', 'human-dignity'],
+  ['living-tradition', 'principles'],
+  ['human-dignity', 'principles'],
+  ['human-dignity', 'ai-tool'],
+  ['human-dignity', 'freedom'],
+  ['principles', 'ai-tool'],
+  ['principles', 'work'],
+  ['principles', 'truth'],
+  ['ai-tool', 'transhumanism'],
+  ['ai-tool', 'work'],
+  ['ai-tool', 'culture-power'],
+  ['transhumanism', 'civilization-love'],
+  ['truth', 'freedom'],
+  ['truth', 'civilization-love'],
+  ['work', 'freedom'],
+  ['work', 'culture-power'],
+  ['freedom', 'culture-power'],
+  ['culture-power', 'civilization-love'],
+];
+
+// ── Renderer ──────────────────────────────────────────────────────────────────
+const container = document.getElementById('canvas-container');
+const W = () => container.clientWidth || window.innerWidth;
+const H = () => window.innerHeight;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(W(), H()); renderer.setClearColor(0x07060c);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+container.appendChild(renderer.domElement);
+
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(W(), H());
+labelRenderer.domElement.style.position = 'absolute';
+labelRenderer.domElement.style.top = '0';
+labelRenderer.domElement.style.pointerEvents = 'none';
+container.appendChild(labelRenderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0a0710, 0.011);
+
+// ── Sacred gradient sky: Babel's cold height descending to Jerusalem's gold ────
+{
+  const c = document.createElement('canvas'); c.width = 16; c.height = 512;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0.00, '#0b0c1a');  // Babel — cold indigo confusion
+  g.addColorStop(0.34, '#11101c');
+  g.addColorStop(0.62, '#1a1410');
+  g.addColorStop(0.84, '#3a2a12');  // dawn breaking
+  g.addColorStop(1.00, '#7a5418');  // Jerusalem — warm gold light below
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 16, 512);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  scene.background = tex;
+}
+
+const camera = new THREE.PerspectiveCamera(50, W()/H(), 0.1, 500);
+camera.position.set(0, 0.5, 22);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.07;
+controls.minDistance = 3.5; controls.maxDistance = 40;
+controls.autoRotate = true; controls.autoRotateSpeed = 0.18;
+controls.addEventListener('start', () => { cine.active = false; });  // user takes over the camera
+
+// ── Lights: a hemisphere from cold Babel above to warm Jerusalem below ─────────
+scene.add(new THREE.HemisphereLight(0x3b4a78, 0x6e4a16, 1.4));
+scene.add(new THREE.AmbientLight(0x140f08, 1.4));
+const dl = new THREE.DirectionalLight(0xf0cf7a, 1.25);   // golden key light
+dl.position.set(4, 9, 6); scene.add(dl);
+const dl2 = new THREE.DirectionalLight(0x5a78b4, 0.45);  // cool Babel rim
+dl2.position.set(-6, 4, -5); scene.add(dl2);
+// Light of Jerusalem rising from below
+const upLight = new THREE.PointLight(0xe8b34a, 2.2, 60, 1.6);
+upLight.position.set(0, -10, 0); scene.add(upLight);
+
+// ── Glow texture ──────────────────────────────────────────────────────────────
+const mkGlow = (inner='rgba(255,250,235,1)', mid='rgba(216,176,86,.55)') => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64,64,0,64,64,64);
+  g.addColorStop(0,inner);
+  g.addColorStop(.35,mid);
+  g.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+};
+const GLOW_TEX = mkGlow();
+// soft round dust grain
+const DUST_TEX = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32,32,0,32,32,32);
+  g.addColorStop(0,'rgba(255,244,214,1)');
+  g.addColorStop(.5,'rgba(232,196,120,.5)');
+  g.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,64,64);
+  return new THREE.CanvasTexture(c);
+})();
+
+// ── Floating dust motes — light through the nave; gold below, dimmer above ─────
+let dustField;
+{
+  const N = 1300, pos = new Float32Array(N*3), col = new Float32Array(N*3);
+  for (let i = 0; i < N; i++) {
+    const r = THREE.MathUtils.randFloat(8, 60);
+    const theta = Math.random()*Math.PI*2, phi = Math.acos(2*Math.random()-1);
+    const x = r*Math.sin(phi)*Math.cos(theta);
+    const y = r*Math.sin(phi)*Math.sin(theta);
+    const z = r*Math.cos(phi);
+    pos[i*3]=x; pos[i*3+1]=y; pos[i*3+2]=z;
+    // warmth rises toward Jerusalem (lower y), cools toward Babel (upper y)
+    const warmth = THREE.MathUtils.clamp(0.5 - y/70, 0, 1);
+    col[i*3]   = 0.55 + warmth*0.40;
+    col[i*3+1] = 0.45 + warmth*0.28;
+    col[i*3+2] = 0.30 + (1-warmth)*0.42;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  g.setAttribute('color', new THREE.BufferAttribute(col,3));
+  // Custom material: motes that drift in FRONT of the arguments (close to the
+  // camera) fade to transparent, so nothing opaque floats over the spheres.
+  const dustMat = new THREE.ShaderMaterial({
+    uniforms: { uTex:{value:DUST_TEX}, uOpacity:{value:0.55}, uSize:{value:0.5} },
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    vertexShader:`
+      attribute vec3 color; varying vec3 vColor; varying float vFade;
+      uniform float uSize;
+      void main(){
+        vColor = color;
+        vec4 mv = modelViewMatrix * vec4(position,1.0);
+        float d = -mv.z;                          // view-space distance to camera
+        // fully transparent right at the lens, easing in to full strength by ~14 units
+        vFade = smoothstep(2.0, 14.0, d);
+        gl_PointSize = uSize * 300.0 / max(d, 0.1);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader:`
+      uniform sampler2D uTex; uniform float uOpacity;
+      varying vec3 vColor; varying float vFade;
+      void main(){
+        vec4 tx = texture2D(uTex, gl_PointCoord);
+        gl_FragColor = vec4(vColor,1.0) * tx.a * uOpacity * vFade;
+      }`,
+  });
+  dustField = new THREE.Points(g, dustMat);
+  dustField.frustumCulled = false;
+  scene.add(dustField);
+}
+
+// ── Light of Jerusalem: a luminous halo rising from below ──────────────────────
+{
+  const sm = new THREE.SpriteMaterial({
+    map: mkGlow('rgba(255,236,190,.9)','rgba(232,179,74,.45)'),
+    color: 0xe8b34a, transparent:true, opacity:.5,
+    blending:THREE.AdditiveBlending, depthWrite:false
+  });
+  const halo = new THREE.Sprite(sm);
+  halo.position.set(0, -13, -6);
+  halo.scale.setScalar(46);
+  scene.add(halo);
+}
+
+// ── Build maps ────────────────────────────────────────────────────────────────
+const nodeMap  = Object.fromEntries(NODES.map(n=>[n.id,n]));
+const adjMap   = Object.fromEntries(NODES.map(n=>[n.id,[]]));
+EDGES.forEach(([a,b]) => { adjMap[a].push(b); adjMap[b].push(a); });
+
+// ── Edge lines ────────────────────────────────────────────────────────────────
+const edgeLines = [];
+const EDGE_COOL = new THREE.Color(0x6f8ad6);
+const EDGE_WARM = new THREE.Color(0xe8b34a);
+EDGES.forEach(([a,b]) => {
+  const va = new THREE.Vector3(...nodeMap[a].pos), vb = new THREE.Vector3(...nodeMap[b].pos);
+  const g = new THREE.BufferGeometry().setFromPoints([va, vb]);
+  // vertex colors run cool (higher) → warm (lower): the moral axis, drawn
+  const ca = (va.y >= vb.y ? EDGE_COOL : EDGE_WARM);
+  const cb = (va.y >= vb.y ? EDGE_WARM : EDGE_COOL);
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array([ca.r,ca.g,ca.b, cb.r,cb.g,cb.b]),3));
+  const m = new THREE.LineBasicMaterial({ vertexColors:true, transparent:true, opacity:.16 });
+  const l = new THREE.Line(g, m);
+  l.userData = { a, b, baseOpacity:.16 };
+  scene.add(l); edgeLines.push(l);
+});
+
+// ── Edge flow particles — descending comet trails ─────────────────────────────
+// Each edge carries a small comet (a bright head with a fading tail) that
+// streams downward from Babel (cool) to Jerusalem (warm): every theme being
+// re-ordered toward communion. One merged Points cloud + custom shader.
+const FLOW_COOL = new THREE.Color(0x6f8ad6); // Babel: cold self-exaltation (above)
+const FLOW_WARM = new THREE.Color(0xe8b34a); // Jerusalem: warm communion (below)
+const TRAIL = 8;                              // points per comet
+const TAIL_GAP = 0.035;                       // spacing between trail points along the edge
+const edgeParts = [];
+const _segTotal = EDGES.length * TRAIL;
+const _posArr  = new Float32Array(_segTotal*3);
+const _colArr  = new Float32Array(_segTotal*3);
+const _trailArr= new Float32Array(_segTotal);   // 0 = head … 1 = tail
+const _flickArr= new Float32Array(_segTotal);   // per-point twinkle phase
+EDGES.forEach(([a,b], ei) => {
+  const pa = new THREE.Vector3(...nodeMap[a].pos);
+  const pb = new THREE.Vector3(...nodeMap[b].pos);
+  const start = pa.y >= pb.y ? pa : pb;         // always descend: head starts high
+  const end   = pa.y >= pb.y ? pb : pa;
+  const base = ei*TRAIL;
+  for (let k=0;k<TRAIL;k++){
+    _trailArr[base+k] = k/(TRAIL-1);
+    _flickArr[base+k] = Math.random()*6.2831;
+  }
+  edgeParts.push({ start, end, t:Math.random(), a, b, base, active:false, dimmed:false });
+});
+const _flowGeo = new THREE.BufferGeometry();
+_flowGeo.setAttribute('position', new THREE.BufferAttribute(_posArr,3));
+_flowGeo.setAttribute('aColor',  new THREE.BufferAttribute(_colArr,3));
+_flowGeo.setAttribute('aTrail',  new THREE.BufferAttribute(_trailArr,1));
+_flowGeo.setAttribute('aFlick',  new THREE.BufferAttribute(_flickArr,1));
+const _flowMat = new THREE.ShaderMaterial({
+  uniforms: { uTime:{value:0}, uTex:{value:DUST_TEX}, uSize:{value: 38.0 * Math.min(devicePixelRatio,2)} },
+  transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+  vertexShader:`
+    attribute vec3 aColor; attribute float aTrail; attribute float aFlick;
+    uniform float uTime; uniform float uSize;
+    varying vec3 vColor; varying float vAlpha;
+    void main(){
+      vec4 mv = modelViewMatrix * vec4(position,1.0);
+      float twinkle = 0.82 + 0.18*sin(uTime*5.0 + aFlick);
+      float headBoost = mix(1.7, 0.45, aTrail);              // head bigger than tail
+      gl_PointSize = uSize * headBoost * twinkle / max(-mv.z, 0.1);
+      gl_Position = projectionMatrix * mv;
+      vColor = aColor;
+      vAlpha = (1.0 - aTrail*0.92) * twinkle;                // tail fades out
+    }`,
+  fragmentShader:`
+    uniform sampler2D uTex;
+    varying vec3 vColor; varying float vAlpha;
+    void main(){
+      vec4 tx = texture2D(uTex, gl_PointCoord);
+      gl_FragColor = vec4(vColor, 1.0) * tx.a * vAlpha;
+    }`,
+});
+const edgeFlow = new THREE.Points(_flowGeo, _flowMat);
+edgeFlow.frustumCulled = false;
+scene.add(edgeFlow);
+const _fcol = new THREE.Color();
+
+// ── Node meshes ───────────────────────────────────────────────────────────────
+const nodeMeshes = [];
+
+// ── Thematic node shader ──────────────────────────────────────────────────────
+// Each sphere's surface enacts the argument it stands for. Modes:
+//   0 intro    — Babel vs Jerusalem: one hemisphere fractured confusion,
+//                the other coherent concentric order, divided by a glowing seam.
+//   1 doctrine — an inner radiance that holds steady whatever the surface does:
+//                "dignity prevails in and beyond every circumstance."
+//   2 ai       — a roiling, inscrutable interior with hot synaptic flashes:
+//                "more cultivated than built… its inner workings remain unknown."
+//   3 society  — truth/work/freedom: a shimmer that keeps resolving toward order.
+//   4 peace    — civilization of love: a warm heartbeat radiating outward.
+const NODE_NOISE = `
+  float hash(vec3 p){ p=fract(p*0.3183099+0.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+  float vnoise(vec3 x){ vec3 i=floor(x); vec3 f=fract(x); f=f*f*(3.0-2.0*f);
+    return mix(mix(mix(hash(i+vec3(0,0,0)),hash(i+vec3(1,0,0)),f.x),
+                   mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+               mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),
+                   mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
+  float fbm(vec3 p){ float v=0.0,a=0.5; for(int i=0;i<5;i++){ v+=a*vnoise(p); p=p*2.03+vec3(1.7,9.2,4.3); a*=0.5; } return v; }
+  float ridged(vec3 p){ float r=abs(fbm(p)*2.0-1.0); return 1.0-r; }
+  // domain-warped fbm — folds the field through itself for richer, turbulent structure
+  float dwfbm(vec3 p){
+    vec3 q = vec3(fbm(p), fbm(p+vec3(5.2,1.3,2.7)), fbm(p+vec3(1.7,9.2,4.3)));
+    return fbm(p + 2.0*q);
+  }
+`;
+const NODE_VERT = NODE_NOISE + `
+  uniform float uTime; uniform int uMode; uniform float uSeed; uniform int uVariant;
+  varying vec3 vPos; varying vec3 vNraw; varying vec3 vWorldN; varying vec3 vViewPos; varying vec3 vView;
+  // surface height that gives each theme its silhouette
+  float surf(vec3 p){
+    float h = (dwfbm(p*1.8 + uTime*0.15 + uSeed) - 0.5) * 0.04;   // universal breathing
+    if(uMode==2)      h += (dwfbm(p*2.4 + uTime*0.45 + uSeed)-0.5)*0.16;            // AI churn/growth
+    else if(uMode==0){ float babel=1.0-smoothstep(-0.04,0.04,p.x);
+                       h += babel*(dwfbm(p*3.0+uTime*0.7)-0.5)*0.13; }             // Babel side trembles
+    else if(uMode==3) h += sin(p.y*12.0+uTime*0.6)*sin(p.x*9.0-uTime*0.4)*0.02;     // woven society
+    else if(uMode==1) h += sin(uTime*0.9 - length(p)*9.0)*0.012;                    // doctrine pulse
+    else if(uMode==4){
+      if(uVariant==1){ float sp=ridged(p*3.0+uSeed); h += pow(sp,3.0)*0.30*(0.7+0.3*sin(uTime*3.0)); } // war spikes
+      else h += sin(uTime*1.7 - length(p)*6.0)*0.03;                                // love heartbeat
+    }
+    return h;
+  }
+  void main(){
+    vPos = position;
+    vec3 p = position + normal * surf(position);
+    vNraw    = normalize(normalMatrix * normal);
+    vWorldN  = normalize(mat3(modelMatrix) * normal);
+    vec4 mv  = modelViewMatrix * vec4(p,1.0);
+    vViewPos = mv.xyz;
+    vView    = normalize(-mv.xyz);
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const NODE_FRAG = NODE_NOISE + `
+  uniform float uTime; uniform vec3 uColor; uniform float uGlow; uniform int uMode; uniform float uSeed; uniform int uVariant;
+  varying vec3 vPos; varying vec3 vNraw; varying vec3 vWorldN; varying vec3 vViewPos; varying vec3 vView;
+  float bumpHeight(vec3 p){ return dwfbm(p*4.0 + uTime*0.12 + uSeed); }
+  void main(){
+    vec3 N = normalize(vNraw);
+    vec3 V = normalize(vView);
+
+    // ── per-pixel procedural bump: perturb the normal from a noise height field
+    //    using screen-space derivatives (no precomputed tangents needed) ──
+    float h   = bumpHeight(vPos);
+    vec3  dpx = dFdx(vViewPos), dpy = dFdy(vViewPos);
+    float dhx = dFdx(h),        dhy = dFdy(h);
+    vec3  r1  = cross(dpy, N),  r2  = cross(N, dpx);
+    float det = dot(dpx, r1);
+    vec3  grad = (r1*dhx + r2*dhy) / (abs(det) < 1e-5 ? 1e-5 : det);
+    N = normalize(N - 0.30*grad);
+
+    // ── thematic base colour — the meaning each sphere carries ──
+    vec3 col = uColor * 0.25;
+    if(uMode==1){                                   // doctrine: inner light + turning cross of rays
+      float r = length(vPos);
+      float core = smoothstep(0.62,0.0,r);
+      float bands = 0.5+0.5*sin(r*22.0 - uTime*0.7);
+      float ang = atan(vPos.y, vPos.x);
+      float rays = 0.5+0.5*sin(ang*6.0 + uTime*0.4);
+      col = uColor*(mix(0.42,1.08,core)+bands*0.06);
+      col += uColor*rays*core*0.28;
+      col += vec3(1.0,0.9,0.6)*pow(core,3.0)*0.55;
+    } else if(uMode==2){                            // AI: warped churn + circuitry + scan
+      float t  = dwfbm(vPos*3.6 + uTime*0.5 + uSeed);
+      float t2 = dwfbm(vPos*7.2 - uTime*0.32);
+      float fil = smoothstep(0.55,0.78,t)*smoothstep(0.85,0.55,t2);
+      vec3 g = abs(fract(vPos*6.0 + uTime*0.05)-0.5);
+      float gr = smoothstep(0.46,0.5,max(g.x,max(g.y,g.z)));
+      float scan = 0.5+0.5*sin(vPos.y*40.0 - uTime*3.0);
+      col = mix(uColor*0.16, uColor*1.3, t);
+      col += vec3(1.0,0.86,0.6)*fil*0.9;
+      col += uColor*gr*0.32;
+      col += vec3(0.4,0.7,1.0)*scan*fil*0.45;
+    } else if(uMode==0){                            // intro: Babel chaos vs Jerusalem order
+      float side  = smoothstep(-0.06,0.06,vPos.x);
+      float order = 0.5+0.5*sin(length(vPos.yz)*16.0 - uTime*0.6);
+      float chaos = dwfbm(vPos*5.0 + uTime*0.7);
+      float pat   = mix(chaos, order, side);
+      col = mix(uColor*0.5, uColor*1.2, pat);
+      float em = smoothstep(0.7,1.0, dwfbm(vec3(vPos.x*6.0, vPos.y*5.0 - uTime*1.2, vPos.z*6.0)));
+      col += vec3(1.0,0.4,0.12)*em*(1.0-side)*0.7;
+      col += vec3(1.0,0.85,0.5)*order*side*0.22;
+      float seam = smoothstep(0.08,0.0,abs(vPos.x));
+      col += vec3(1.0,0.92,0.66)*seam*(0.55+0.45*sin(uTime*2.0));
+    } else if(uMode==4){
+      float d = length(vPos);
+      if(uVariant==1){                              // culture of power: molten, embered war
+        float ember = dwfbm(vPos*4.0 - uTime*0.6);
+        col = mix(uColor*0.3, vec3(1.0,0.35,0.1), smoothstep(0.4,0.9,ember));
+        col += vec3(1.0,0.5,0.15)*pow(ember,4.0)*0.6;
+      } else {                                      // civilization of love: heartbeat + love-waves
+        float beat = 0.5+0.5*sin(uTime*1.7 - d*6.0);
+        float wave = 0.5+0.5*sin(d*18.0 - uTime*2.2);
+        col = uColor*(0.55+beat*0.5);
+        col += vec3(1.0,0.5,0.45)*wave*beat*0.28;
+        col += vec3(1.0,0.8,0.6)*pow(max(1.0-d,0.0),3.0)*0.4;
+      }
+    } else {                                        // society: shimmer + woven solidarity
+      float sh = 0.5+0.5*sin(vPos.y*18.0 + sin(uTime*0.8)*3.0);
+      float wx = 0.5+0.5*sin(vPos.x*14.0 + uTime*0.5);
+      float wy = 0.5+0.5*sin(vPos.z*14.0 - uTime*0.4);
+      float weave = wx*wy;
+      col = uColor*(0.5+sh*0.4);
+      col += uColor*weave*0.3;
+      col += vec3(0.6,1.0,0.8)*pow(weave,4.0)*0.3;
+    }
+
+    // ── moral-axis lighting: a warm key rises from Jerusalem (below); a cool light
+    //    presses down from Babel (above). Tied to world-space, so it stays fixed
+    //    as you orbit — the descent from self-exaltation to communion is legible. ──
+    vec3 Wn = normalize(vWorldN);
+    float dWarm = max(dot(Wn, normalize(vec3( 0.15,-1.0,0.35))), 0.0);
+    float dCool = max(dot(Wn, normalize(vec3(-0.20, 1.0,0.35))), 0.0);
+    vec3 warmC = vec3(1.0,0.82,0.48);
+    vec3 coolC = vec3(0.45,0.6,0.98);
+    vec3 lit = col*(0.4 + 0.75*dWarm) + col*coolC*0.22*dCool;
+
+    // bumped specular glint + iridescent fresnel rim (view space)
+    vec3  Lv = normalize(vec3(0.3,0.6,0.7));
+    float spec = pow(max(dot(N, normalize(Lv+V)), 0.0), 48.0);
+    lit += warmC*spec*0.5;
+    float fres = pow(1.0 - max(dot(N,V),0.0), 3.0);
+    lit += mix(coolC, warmC, 0.5)*fres*0.85;
+
+    lit *= (0.7 + uGlow);                           // hover / highlight
+    gl_FragColor = vec4(lit, 1.0);
+  }
+`;
+const MODE = { intro:0, doctrine:1, ai:2, society:3, peace:4 };
+function nodeVariant(node){
+  return node.id==='culture-power' ? 1 : (node.id==='civilization-love' ? 2 : 0);
+}
+
+function makeNodeMaterial(node){
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime:    { value: 0 },
+      uColor:   { value: new THREE.Color(node.color) },
+      uGlow:    { value: 0.4 },
+      uMode:    { value: MODE[node.cat] ?? 3 },
+      uSeed:    { value: Math.random()*10 },
+      uVariant: { value: nodeVariant(node) },
+    },
+    vertexShader: NODE_VERT,
+    fragmentShader: NODE_FRAG,
+    extensions: { derivatives: true },
+  });
+}
+
+// Story-coherent geometry per category:
+//  intro      -> Octahedron  (the cardinal axis / the question opening up)
+//  doctrine   -> Dodecahedron(the ordered, classical body of teaching)
+//  ai         -> TorusKnot   (the tangled, self-referential machine)
+//  society    -> Icosahedron (the woven communal sphere)
+//  peace      -> culture-power: coarse Icosahedron (shader-spiked, war)
+//                civilization-love: dense Icosahedron (smooth, radiant)
+function makeNodeGeometry(node){
+  const r = node.size*.36;
+  switch(node.cat){
+    case 'intro':    return new THREE.OctahedronGeometry(r*1.12, 3);
+    case 'doctrine': return new THREE.DodecahedronGeometry(r*1.02, 2);
+    case 'ai':       return new THREE.TorusKnotGeometry(r*.72, r*.26, 160, 24, 2, 3);
+    case 'society':  return new THREE.IcosahedronGeometry(r, 5);
+    case 'peace':
+      return node.id==='culture-power'
+        ? new THREE.IcosahedronGeometry(r, 2)   // coarse: shader pushes war-spikes
+        : new THREE.IcosahedronGeometry(r, 7);  // dense & smooth: love radiance
+    default:         return new THREE.IcosahedronGeometry(r, 6);
+  }
+}
+
+// Fat-line materials need their screen resolution kept in sync (see resize).
+const lineMats = [];
+
+// Each node placed on a spiritual ↔ systemic axis (by content, not category):
+//   1.0 = fully spiritual  → organic core dominates, cage recedes
+//   0.5 = neutral          → balanced
+//   0.0 = fully systemic   → the geometric cage dominates
+const SPIRIT = {
+  'civilization-love': 0.95,   // the civilization of love — most spiritual
+  'transhumanism':     0.85,   // "True Transcendence" — the spiritual answer to transhumanism
+  'human-dignity':     0.82,
+  'living-tradition':  0.70,
+  'truth':             0.55,
+  'construction':      0.48,
+  'principles':        0.40,   // structures/principles — leans systemic
+  'work':              0.30,
+  'freedom':           0.28,
+  'ai-tool':           0.12,   // AI as tool, surveillance, de-skilling
+  'culture-power':     0.06,   // machinery of war — most systemic
+};
+// cage prominence multiplier: spiritual → ~0.4, neutral → ~0.9, systemic → ~1.4
+function cageStrength(node){
+  const s = SPIRIT[node.id] ?? 0.5;
+  return 0.38 + (1.0 - s) * 1.05;
+}
+
+// The cage is the geometric "system" around the organic person. Its form
+// contrasts the core, and its motion (animateCage) enacts the argument.
+function cageSpec(node){
+  const b = node.size*.48;
+  switch(node.cat){
+    case 'intro':    // construction site — scaffolding being raised
+      return { geo:new THREE.OctahedronGeometry(b, 0), mode:'build', op:.12 };
+    case 'doctrine': // a roomy, steady protective lattice that grounds dignity
+      return { geo:new THREE.IcosahedronGeometry(b*1.14, 0), mode:'hold', op:.17 };
+    case 'ai':       // a rigid mechanical grid that clamps onto the organic intelligence
+      return { geo:new THREE.BoxGeometry(b*1.7, b*1.7, b*1.7, 2, 2, 2), mode:'clamp', op:.20 };
+    case 'society':  // interlocking structures & systems — woven, counter-rotating
+      return { geo:new THREE.OctahedronGeometry(b*1.08, 1), mode:'weave', op:.13 };
+    case 'peace':
+      return node.id==='culture-power'
+        ? { geo:new THREE.TetrahedronGeometry(b*1.3, 0), mode:'war',  op:.20 }   // sharp, crushing
+        : { geo:new THREE.IcosahedronGeometry(b, 1),     mode:'love', op:.18 };  // opening, yielding
+    default:         return { geo:new THREE.IcosahedronGeometry(b, 1), mode:'hold', op:.12 };
+  }
+}
+
+// Per-frame cage motion — the relationship of structure to the organic core.
+function animateCage(wire, mode, t, i, strength){
+  const ph = t + i*1.3;
+  const m = wire.material;
+  switch(mode){
+    case 'clamp': {  // AI: mechanical box that tightens onto the writhing core
+      const bite = Math.pow(Math.max(0, Math.sin(ph*1.5)), 6);   // sharp periodic clamp
+      wire.scale.setScalar(1.04 - bite*0.20);
+      wire.rotation.y = Math.round((t*0.45)/0.20)*0.20;          // stepped, machine-like
+      wire.rotation.x = Math.round((t*0.18)/0.20)*0.20;
+      m.opacity = 0.26 + bite*0.22;                              // flares as it bites
+      break;
+    }
+    case 'war': {    // culture of power: tight, sharp, aggressively jittering
+      wire.rotation.y += 0.007; wire.rotation.x += 0.005;
+      wire.position.set((Math.sin(ph*13.0)+Math.sin(ph*7.3))*0.011,
+                        (Math.cos(ph*11.0))*0.011, 0);
+      wire.scale.setScalar(0.93 + Math.sin(ph*9.0)*0.025);
+      m.opacity = 0.28 + Math.abs(Math.sin(ph*9.0))*0.16;
+      break;
+    }
+    case 'love': {   // civilization of love: cage opens outward and dissolves
+      const k = Math.sin(ph*0.45)*0.5 + 0.5;                     // 0..1 breathing release
+      wire.scale.setScalar(1.0 + k*0.7);                         // expands
+      wire.rotation.y += 0.0016; wire.rotation.z += 0.0009;
+      m.opacity = 0.34*(1.0 - k*0.85);                           // fades as it releases
+      break;
+    }
+    case 'weave': {  // society: interlocking systems, counter-rotating axes
+      wire.rotation.y += 0.0042; wire.rotation.x -= 0.0031; wire.rotation.z += 0.0019;
+      wire.scale.setScalar(1.0 + Math.sin(ph*0.7)*0.03);
+      m.opacity = 0.26 + Math.sin(ph*0.7)*0.05;
+      break;
+    }
+    case 'build': {  // intro: scaffolding rising — pulsing assembly
+      wire.rotation.y += 0.0026; wire.rotation.z += 0.0012;
+      const bd = Math.sin(ph*0.8)*0.5 + 0.5;
+      wire.scale.setScalar(0.95 + bd*0.13);
+      m.opacity = 0.18 + bd*0.14;
+      break;
+    }
+    default: {       // doctrine 'hold': steady, roomy, protective
+      wire.rotation.y += 0.0010; wire.rotation.x += 0.0004;
+      wire.scale.setScalar(1.0 + Math.sin(ph*0.4)*0.012);
+      m.opacity = 0.30;
+      break;
+    }
+  }
+  // scale by the node's spiritual↔systemic weight (spiritual → faint cage)
+  m.opacity *= (strength ?? 1.0);
+  // dim the whole cage when the node is filtered out
+  const dim = (wire.parent && wire.parent.userData._active === false) ? 0.12 : 1.0;
+  m.opacity *= dim;
+}
+
+NODES.forEach((node, i) => {
+  const grp = new THREE.Group();
+  grp.position.set(...node.pos);
+  grp.userData = node;
+
+  // Core sphere — thematic shader surface
+  const geo = makeNodeGeometry(node);
+  const mat = makeNodeMaterial(node);
+  const mesh = new THREE.Mesh(geo, mat);
+  grp.add(mesh);
+
+  // Wireframe "cage" — the geometric structure/system set against the organic
+  // core. Its shape AND behaviour meta-narrate the argument (see cageSpec).
+  // cageStrength scales how evident the cage is: spiritual nodes let the
+  // organic core dominate (faint, thin cage); systemic nodes are caged hard.
+  const spec = cageSpec(node);
+  const cs = cageStrength(node);
+  const wMat = new LineMaterial({
+    color:node.color, linewidth:1.2 + cs*1.9, transparent:true, opacity:spec.op,
+    blending:THREE.AdditiveBlending, depthWrite:false, dashed:false,
+  });
+  wMat.resolution.set(W(), H());
+  lineMats.push(wMat);
+  const wire = new Wireframe(new WireframeGeometry2(spec.geo), wMat);
+  wire.computeLineDistances();
+  grp.add(wire);
+
+  // Glow
+  const sm = new THREE.SpriteMaterial({
+    map:GLOW_TEX, color:node.color, transparent:true, opacity:.2,
+    blending:THREE.AdditiveBlending, depthWrite:false
+  });
+  const sprite = new THREE.Sprite(sm);
+  sprite.scale.setScalar(node.size*3.8);
+  grp.add(sprite);
+
+  // CSS2D label
+  const div = document.createElement('div');
+  div.className = 'node-label';
+  const inner = document.createElement('div');
+  inner.className = 'node-label-inner';
+  inner.textContent = node.label;
+  div.appendChild(inner);
+  const label = new CSS2DObject(div);
+  label.position.set(0, node.size*.55+.35, 0);
+  grp.add(label);
+
+  scene.add(grp);
+  nodeMeshes.push({ grp, mesh, wire, sprite, label, node, inner, baseY:node.pos[1], cage:spec.mode, cs, spirit:(SPIRIT[node.id] ?? 0.5) });
+});
+
+function hexToRgb(hex) {
+  return [(hex>>16)&255, (hex>>8)&255, hex&255];
+}
+
+// ── Index dock ────────────────────────────────────────────────────────────────
+const CAT_ORDER = ['intro','doctrine','ai','society','peace'];
+const CAT_COLOR = { intro:'#c9a84c', doctrine:'#4a8ab4', ai:'#c45a1a', society:'#5a9a7a', peace:'#8b1a1a' };
+const CAT_NAMES = (LANG==='it')
+  ? { intro:'Introduzione', doctrine:'Dottrina Sociale', ai:'IA & Tecnologia', society:'Società & Giustizia', peace:'Pace & Amore' }
+  : { intro:'Introduction', doctrine:'Social Doctrine', ai:'AI & Technology', society:'Society & Justice', peace:'Peace & Love' };
+
+const navItemEls = new Array(NODES.length);   // index → DOM row
+const navCatEls  = {};                         // cat → group wrapper
+const _groups = document.getElementById('nav-groups');
+CAT_ORDER.forEach(cat => {
+  const idxs = NODES.map((n,i)=>({n,i})).filter(o=>o.n.cat===cat);
+  if (!idxs.length) return;
+  const group = document.createElement('div');
+  group.className = 'nav-cat'; group.dataset.cat = cat;
+  const head = document.createElement('div');
+  head.className = 'nav-cat-head';
+  head.innerHTML = `<span class="cat-dot" style="background:${CAT_COLOR[cat]};color:${CAT_COLOR[cat]}"></span>`
+                 + `<span class="cat-name">${CAT_NAMES[cat]}</span><span class="cat-count">${idxs.length}</span>`;
+  head.addEventListener('click', () => setFilter(activeFilter===cat ? 'all' : cat));
+  group.appendChild(head);
+  idxs.forEach(({n,i}) => {
+    const row = document.createElement('div');
+    row.className = 'nav-item'; row.dataset.idx = i;
+    row.innerHTML = `<span>${n.label}</span><span class="nav-check">&#10003;</span>`;
+    row.addEventListener('click', () => openPanel(i, false));
+    group.appendChild(row);
+    navItemEls[i] = row;
+  });
+  _groups.appendChild(group);
+  navCatEls[cat] = group;
+});
+
+function setFilter(cat){
+  activeFilter = cat;
+  document.querySelector('.nav-all').classList.toggle('active', cat==='all');
+  CAT_ORDER.forEach(c => { if (navCatEls[c]) navCatEls[c].classList.toggle('filtered', c===cat); });
+  applyFilter();
+}
+document.querySelector('.nav-all').addEventListener('click', () => setFilter('all'));
+
+// Collapse toggle
+const navToggle = document.getElementById('nav-toggle');
+navToggle.addEventListener('click', () => {
+  const collapsed = document.body.classList.toggle('nav-collapsed');
+  navToggle.innerHTML = collapsed ? '&#8250;' : '&#8249;';
+});
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let hoveredNM   = null;
+let activeIndex = -1;
+let panelOpen   = false;
+let activeFilter = 'all';
+let searchQ = '';
+let flyTarget = null, flyProgress = 1;
+let flyFromPos = new THREE.Vector3(), flyFromTgt = new THREE.Vector3();
+let flyArcAxis = new THREE.Vector3(), flyArcAmp = 0;
+// Cinematic drift state (used during narrated tour steps)
+let cine = { active:false, target:new THREE.Vector3(), dist:5, az:0, el:0.25, t0:0 };
+
+// ── Camera fly ────────────────────────────────────────────────────────────────
+function flyTo(worldPos, opts) {
+  opts = opts || {};
+  flyFromPos.copy(camera.position);
+  flyFromTgt.copy(controls.target);
+  const dir = new THREE.Vector3().subVectors(camera.position, controls.target).normalize();
+  const dist = opts.cinematic ? 5.0 : 7.5;
+  // For tour steps, swing in from a fresh, dramatic angle each step
+  let approach = dir;
+  if (opts.cinematic) {
+    const ang = (opts.step || 0) * 1.1 + 0.6;
+    approach = new THREE.Vector3(Math.sin(ang)*0.9, 0.25 + Math.sin(ang*1.7)*0.22, Math.cos(ang)*0.9).normalize();
+  }
+  flyTarget = {
+    pos: new THREE.Vector3().copy(worldPos).addScaledVector(approach, dist),
+    tgt: worldPos.clone()
+  };
+  // dramatic perpendicular arc along the travel path
+  const travel = new THREE.Vector3().subVectors(flyTarget.pos, flyFromPos);
+  flyArcAxis.crossVectors(travel, new THREE.Vector3(0,1,0)).normalize();
+  flyArcAmp = opts.cinematic ? Math.min(travel.length()*0.35, 6) : 0;
+  flyProgress = 0;
+  if (opts.cinematic) {
+    cine.active = true;
+    cine.target.copy(worldPos);
+    cine.dist = dist;
+    cine.az = Math.atan2(approach.x, approach.z);
+    cine.el = Math.asin(THREE.MathUtils.clamp(approach.y, -1, 1));
+    cine.t0 = clock.getElapsedTime();
+  } else {
+    cine.active = false;
+  }
+}
+const eio = t => t<.5?2*t*t:-1+(4-2*t)*t;
+
+// ── Panel ─────────────────────────────────────────────────────────────────────
+function openPanel(idx, cinematic=false) {
+  activeIndex = idx;
+  const node = NODES[idx];
+  panelOpen = true;
+  controls.autoRotate = false;
+
+  const catColor = { intro:'#c9a84c', doctrine:'#4a8ab4', ai:'#c45a1a', society:'#5a9a7a', peace:'#8b1a1a' };
+  const badge = document.getElementById('panel-chapter-badge');
+  badge.textContent = node.badge;
+  badge.style.color = catColor[node.cat] || '#c9a84c';
+
+  document.getElementById('panel-title').textContent = node.label;
+  document.getElementById('panel-subtitle').textContent = node.subtitle;
+  document.getElementById('panel-body').innerHTML = node.body;
+
+  const connWrap = document.getElementById('panel-connections');
+  connWrap.innerHTML = '';
+  if (adjMap[node.id].length) {
+    const lbl = document.createElement('span');
+    lbl.className = 'conn-label'; lbl.textContent = 'See also:';
+    connWrap.appendChild(lbl);
+    adjMap[node.id].forEach(id => {
+      const n = nodeMap[id];
+      const chip = document.createElement('button');
+      chip.className = 'conn-chip'; chip.textContent = n.label;
+      chip.addEventListener('click', () => {
+        const ti = NODES.findIndex(x=>x.id===id);
+        if (ti>=0) openPanel(ti);
+      });
+      connWrap.appendChild(chip);
+    });
+  }
+
+  const rb = document.getElementById('panel-readbtn');
+  const rng = parseRange(node.badge);
+  if (DOC.ready && rng) { rb.style.display='block'; rb.dataset.para=rng[0]; }
+  else rb.style.display='none';
+
+  markVisited(node.id);
+  prepareListen(node.id);   // wire up the section's narration (graceful if absent)
+
+  document.getElementById('panel').classList.add('open');
+  document.body.classList.add('panel-open');
+  // resize renderer after slide-in transition completes (500 ms)
+  setTimeout(() => { renderer.setSize(W(),H()); labelRenderer.setSize(W(),H()); camera.aspect=W()/H(); camera.updateProjectionMatrix(); syncLineRes(); }, 520);
+  navItemEls.forEach((el,i)=>{ if(el) el.classList.toggle('active', i===idx); });
+  // make sure the active row is scrolled into view in the dock
+  if (navItemEls[idx]) navItemEls[idx].scrollIntoView({ block:'nearest' });
+  highlightEdges(node.id);
+  flyTo(new THREE.Vector3(...node.pos), cinematic ? { cinematic:true, step:tourStep } : {});
+}
+
+function closePanel() {
+  if (typeof stopNarration==='function') stopNarration();
+  if (typeof stopPanelNarration==='function') stopPanelNarration();
+  panelOpen = false; activeIndex = -1;
+  cine.active = false;
+  document.getElementById('panel').classList.remove('open');
+  document.body.classList.remove('panel-open');
+  // resize renderer after slide-out transition completes
+  setTimeout(() => { renderer.setSize(W(),H()); labelRenderer.setSize(W(),H()); camera.aspect=W()/H(); camera.updateProjectionMatrix(); syncLineRes(); }, 520);
+  controls.autoRotate = true;
+  navItemEls.forEach(el=>{ if(el) el.classList.remove('active'); });
+  clearHighlights();
+}
+
+function navigate(dir) {
+  let pool = NODES.map((_,i)=>i);
+  if (activeFilter!=='all') pool = pool.filter(i=>NODES[i].cat===activeFilter);
+  if (!pool.length) return;
+  const cur = pool.indexOf(activeIndex);
+  let nx = cur+dir;
+  if (nx<0) nx=pool.length-1;
+  if (nx>=pool.length) nx=0;
+  openPanel(pool[nx]);
+}
+
+// ── Edge highlight ────────────────────────────────────────────────────────────
+function highlightEdges(nodeId) {
+  edgeLines.forEach(l => {
+    const on = l.userData.a===nodeId || l.userData.b===nodeId;
+    l.material.opacity = on ? .85 : .03;
+  });
+  edgeParts.forEach(ep => { ep.active = ep.a===nodeId || ep.b===nodeId; });
+  nodeMeshes.forEach(nm => {
+    const connected = nm.node.id===nodeId || adjMap[nodeId].includes(nm.node.id);
+    nm.mesh.material.uniforms.uGlow.value = connected ? .9 : .15;
+    nm.inner.style.opacity = connected ? '1' : '0.2';
+  });
+}
+
+function clearHighlights() {
+  edgeLines.forEach(l=>{ l.material.opacity = l.userData.baseOpacity; });
+  edgeParts.forEach(ep=>{ ep.active=false; });
+  nodeMeshes.forEach(nm=>{
+    const dimmed = nm.grp.userData._active === false;
+    nm.mesh.material.uniforms.uGlow.value = dimmed ? 0.06 : 0.4;
+    nm.inner.style.opacity = dimmed ? '0.12' : '1';
+  });
+}
+
+// ── Filter ────────────────────────────────────────────────────────────────────
+function applyFilter() {
+  const q = searchQ.toLowerCase();
+  nodeMeshes.forEach(nm => {
+    const active = (activeFilter==='all' || nm.node.cat===activeFilter) &&
+                   (!q || nm.node.label.toLowerCase().includes(q) || nm.node.subtitle.toLowerCase().includes(q));
+    // Always keep visible; dim inactive nodes instead of hiding them
+    nm.grp.visible = true;
+    nm.mesh.material.uniforms.uGlow.value = active ? 0.4 : 0.06;
+    // Dim the glow sprite
+    nm.grp.children.forEach(c => {
+      if (c.isSprite) c.material.opacity = active ? 0.2 : 0.04;
+    });
+    // Fade the label
+    nm.inner.style.opacity = active ? '1' : '0.12';
+    // Mark for raycasting exclusion
+    nm.grp.userData._active = active;
+    // Reflect in the index dock
+    const ix = NODES.indexOf(nm.node);
+    if (navItemEls[ix]) navItemEls[ix].classList.toggle('dim', !active);
+  });
+  edgeLines.forEach(l => {
+    const na = nodeMeshes.find(n=>n.node.id===l.userData.a);
+    const nb = nodeMeshes.find(n=>n.node.id===l.userData.b);
+    const on = na.grp.userData._active && nb.grp.userData._active;
+    l.material.opacity = on ? (l.userData.baseOpacity ?? 0.16) : 0.03;
+  });
+  edgeParts.forEach(ep => {
+    const na = nodeMeshes.find(n=>n.node.id===ep.a);
+    const nb = nodeMeshes.find(n=>n.node.id===ep.b);
+    ep._dimmed = !(na.grp.userData._active && nb.grp.userData._active);
+  });
+}
+
+document.getElementById('search').addEventListener('input', e => {
+  searchQ = e.target.value; applyFilter();
+});
+
+// ── Raycasting ────────────────────────────────────────────────────────────────
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2(-9,9);
+const tooltip = document.getElementById('tooltip');
+
+window.addEventListener('mousemove', e => {
+  mouse.x =  (e.clientX/W())*2-1;
+  mouse.y = -(e.clientY/H())*2+1;
+  tooltip.style.left=(e.clientX+18)+'px';
+  tooltip.style.top =(e.clientY-12)+'px';
+});
+
+window.addEventListener('click', e => {
+  if (e.target.closest('#panel,#nav-index,#nav-toggle,#search')) return;
+  if (hoveredNM) openPanel(NODES.indexOf(hoveredNM.node));
+});
+
+// ── Keyboard ──────────────────────────────────────────────────────────────────
+window.addEventListener('keydown', e => {
+  if (typeof tour!=='undefined' && tour){
+    if (e.key===' '){ e.preventDefault(); togglePlay(); return; }
+    if (e.key==='ArrowRight'){ if(tourStep<tour.steps.length-1) gotoStep(tourStep+1, tourPlaying); return; }
+    if (e.key==='ArrowLeft'){ if(tourStep>0) gotoStep(tourStep-1, tourPlaying); return; }
+    if (e.key==='Escape'){ endTour(); return; }
+  }
+  if (e.key==='ArrowRight'||e.key==='ArrowDown') navigate(1);
+  if (e.key==='ArrowLeft' ||e.key==='ArrowUp')   navigate(-1);
+  if (e.key==='Escape') closePanel();
+});
+document.getElementById('panel-close').addEventListener('click', closePanel);
+document.getElementById('pprev').addEventListener('click', ()=>navigate(-1));
+document.getElementById('pnext').addEventListener('click', ()=>navigate(1));
+
+// ── Resize ────────────────────────────────────────────────────────────────────
+function syncLineRes(){ lineMats.forEach(m => m.resolution.set(W(), H())); }
+window.addEventListener('resize', () => {
+  camera.aspect=W()/H(); camera.updateProjectionMatrix();
+  renderer.setSize(W(),H()); labelRenderer.setSize(W(),H());
+  syncLineRes();
+});
+
+// ── Animate ───────────────────────────────────────────────────────────────────
+const clock = new THREE.Clock();
+let hintGone = false;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  // Camera fly
+  if (flyTarget && flyProgress < 1) {
+    flyProgress = Math.min(1, flyProgress + (cine.active ? .013 : .022));
+    const e = eio(flyProgress);
+    camera.position.lerpVectors(flyFromPos, flyTarget.pos, e);
+    if (flyArcAmp > 0) camera.position.addScaledVector(flyArcAxis, Math.sin(Math.PI*e)*flyArcAmp);
+    controls.target.lerpVectors(flyFromTgt, flyTarget.tgt, e);
+    camera.lookAt(controls.target);   // we own orientation while flying (controls.update() is skipped)
+    if (flyProgress>=1) { flyTarget=null; if (cine.active) cine.t0 = t; } // start drift clock at arrival
+  }
+
+  // Node idle
+  nodeMeshes.forEach(({grp,mesh,wire,sprite,baseY,cage,cs,spirit},i) => {
+    const ph = i*.7+t*.4;
+    mesh.material.uniforms.uTime.value = t;
+    mesh.scale.setScalar(Math.sin(ph)*.04+1);
+    animateCage(wire, cage, t, i, cs);   // cage motion + spiritual↔systemic weighting
+    // spiritual nodes radiate a stronger organic glow (tips the balance further)
+    sprite.material.opacity = (.16+Math.sin(ph*1.2)*.07) * (0.75 + spirit*0.7);
+    grp.position.y = baseY + Math.sin(t*.35+i*.9)*.1;
+  });
+
+  // Hover detection
+  raycaster.setFromCamera(mouse, camera);
+  const meshes = nodeMeshes.filter(n=>n.grp.visible && n.grp.userData._active!==false).map(n=>n.mesh);
+  const hits = raycaster.intersectObjects(meshes);
+  const newHover = hits.length ? nodeMeshes.find(n=>n.mesh===hits[0].object) : null;
+
+  if (newHover !== hoveredNM) {
+    if (hoveredNM && hoveredNM.node.id !== NODES[activeIndex]?.id) {
+      hoveredNM.mesh.material.uniforms.uGlow.value = .4;
+    }
+    hoveredNM = newHover;
+    if (hoveredNM) {
+      if (!panelOpen) {
+        hoveredNM.mesh.material.uniforms.uGlow.value = 1.2;
+        highlightEdges(hoveredNM.node.id);
+      }
+      document.getElementById('tt-label').textContent = hoveredNM.node.label;
+      document.getElementById('tt-chapter').textContent = hoveredNM.node.chapter + ' · ' + hoveredNM.node.badge.split('·')[1].trim();
+      document.getElementById('tt-quote').textContent = hoveredNM.node.quote;
+      tooltip.classList.add('visible');
+      renderer.domElement.style.cursor = 'pointer';
+    } else {
+      tooltip.classList.remove('visible');
+      renderer.domElement.style.cursor = 'default';
+      if (!panelOpen) clearHighlights();
+    }
+  }
+
+  // Edge comet trails — a perpetual descent from Babel (cool, above) to
+  // Jerusalem (warm, below): every theme being re-ordered toward communion.
+  edgeParts.forEach(ep => {
+    ep.t = (ep.t + (ep.active ? .0085 : .0035)) % 1;
+    const bright = ep._dimmed ? 0.04 : (ep.active ? 1.25 : 0.5);
+    for (let k=0;k<TRAIL;k++){
+      const i = (ep.base+k)*3;
+      let f = ep.t - k*TAIL_GAP;        // each tail point lags behind the head
+      let vis = 1.0;
+      if (f < 0){ f = 0; vis = 0; }     // tail not yet emerged from the top node
+      // position along the edge
+      _posArr[i]   = ep.start.x + (ep.end.x-ep.start.x)*f;
+      _posArr[i+1] = ep.start.y + (ep.end.y-ep.start.y)*f;
+      _posArr[i+2] = ep.start.z + (ep.end.z-ep.start.z)*f;
+      // cool → warm along the descent, scaled by brightness & a gentle ease at the ends
+      const ease = Math.sin(ep.t*Math.PI);
+      _fcol.copy(FLOW_COOL).lerp(FLOW_WARM, f);
+      const b = bright * vis * (0.45 + 0.55*ease);
+      _colArr[i]   = _fcol.r * b;
+      _colArr[i+1] = _fcol.g * b;
+      _colArr[i+2] = _fcol.b * b;
+    }
+  });
+  _flowGeo.attributes.position.needsUpdate = true;
+  _flowGeo.attributes.aColor.needsUpdate = true;
+  _flowMat.uniforms.uTime.value = t;
+
+  if (!hintGone && t>8) {
+    document.getElementById('hint').style.opacity='0'; hintGone=true;
+  }
+
+  if (dustField){ dustField.rotation.y = t*0.012; dustField.material.uniforms.uOpacity.value = .45 + Math.sin(t*.4)*.1; }
+
+  // Only let OrbitControls drive the camera when we aren't scripting it,
+  // otherwise its min/maxDistance clamp + damping fight the cinematic path.
+  if (!flyTarget && !cine.active) controls.update();
+
+  // Cinematic drift: a slow orbit + breathing dolly while a narration step plays
+  if (cine.active && !flyTarget) {
+    const dt = t - cine.t0;
+    const ramp = Math.min(dt / 0.9, 1);              // ease drift in from the fly's arrival
+    const ev = ramp*ramp*(3-2*ramp);                 // smoothstep — no velocity jolt
+    cine.az += 0.0019 * ev;
+    const breathe = Math.sin(dt*0.5)*0.5*ev;
+    const push    = Math.min(dt*0.06, 1.1)*ev;        // gentle, continuous push-in
+    const dist    = cine.dist + breathe - push;
+    const el      = cine.el + Math.sin(dt*0.3)*0.05*ev;
+    const ce = Math.cos(el);
+    camera.position.set(
+      cine.target.x + Math.sin(cine.az)*ce*dist,
+      cine.target.y + Math.sin(el)*dist,
+      cine.target.z + Math.cos(cine.az)*ce*dist
+    );
+    controls.target.lerp(cine.target, 0.08);
+    camera.lookAt(controls.target);
+  }
+
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+}
+
+// ══ FULL-TEXT FEATURES ════════════════════════════════════════════════════════
+const DOC = { ready:false, paras:[], notes:{}, headings:[] };
+
+function parseRange(badge){
+  const m = /§\s*(\d+)\s*[–—-]\s*(\d+)/.exec(badge||'');
+  if (m) return [parseInt(m[1]), parseInt(m[2])];
+  const s = /§\s*(\d+)/.exec(badge||'');
+  return s ? [parseInt(s[1]), parseInt(s[1])] : null;
+}
+
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function mdInline(s){
+  s = esc(s);
+  s = s.replace(/\[\^(\d+)\]/g, (_,n)=>`<sup class="fn" data-fn="${n}">${n}</sup>`);
+  s = s.replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
+  return s;
+}
+function stripTags(s){ return s.replace(/<[^>]+>/g,''); }
+
+function parseDoc(txt){
+  const lines = txt.split(/\r?\n/);
+  const paras = [], notes = {}, headings = [];
+  let cur = null, inRefs = false;
+  const flush = ()=>{ if(cur && cur.text.trim()){ cur.text=cur.text.trim(); paras.push(cur);} cur=null; };
+  for (let raw of lines){
+    let line = raw.replace(/<!--[\s\S]*?-->/g,'').replace(/\s+$/,'');
+    if (/^##\s+References/i.test(line)) { flush(); inRefs = true; }
+    const fn = /^\[\^(\d+)\]:\s*(.*)$/.exec(line);
+    if (fn){ notes[fn[1]] = fn[2]; cur=null; continue; }
+    const h = /^(#{2,4})\s+(.*)$/.exec(line);
+    if (h){
+      flush();
+      if (inRefs) continue;
+      const item = { type:'h'+h[1].length, text:h[2].trim(), idx:paras.length };
+      headings.push(item); paras.push(item);
+      continue;
+    }
+    if (inRefs) continue;
+    if (line.trim()===''){ flush(); continue; }
+    const num = /^(\d+)\.\s+(.*)$/.exec(line);
+    if (num && !cur){ cur = { type:'p', num:parseInt(num[1]), text:num[2] }; continue; }
+    if (cur){ cur.text += ' ' + line.trim(); }
+    else { cur = { type:'p', num:null, text:line.trim() }; }
+  }
+  flush();
+  return { paras, notes, headings };
+}
+
+function buildReader(){
+  const body = document.getElementById('reader-body');
+  const jump = document.getElementById('reader-jump');
+  body.innerHTML=''; jump.innerHTML='';
+  const def = document.createElement('option'); def.textContent=S.jumpTo; def.value=''; jump.appendChild(def);
+  DOC.paras.forEach((p,i)=>{
+    let el;
+    if (p.type && p.type[0]==='h'){
+      el = document.createElement('div');
+      el.className = 'rd-'+p.type;
+      el.innerHTML = mdInline(p.text);
+      if (p.type==='h2'||p.type==='h3'){
+        el.id = 'rd-sec-'+i;
+        const o=document.createElement('option'); o.value='rd-sec-'+i; o.textContent=(p.type==='h3'?'   ':'')+stripTags(mdInline(p.text)); jump.appendChild(o);
+      }
+    } else {
+      el = document.createElement('div'); el.className='rd-para';
+      if (p.num){ el.id='para-'+p.num; el.innerHTML = `<span class="rd-num">${p.num}</span>` + mdInline(p.text); }
+      else el.innerHTML = mdInline(p.text);
+    }
+    body.appendChild(el);
+  });
+  jump.addEventListener('change', ()=>{ if(jump.value){ document.getElementById(jump.value)?.scrollIntoView({behavior:'smooth'}); } });
+}
+
+function openReader(paraNum){
+  document.getElementById('reader').classList.add('open');
+
+  if (paraNum){
+    requestAnimationFrame(()=>{
+      const el = document.getElementById('para-'+paraNum);
+      if (el){ el.scrollIntoView({behavior:'smooth', block:'start'}); flashPara(el); }
+    });
+  }
+}
+function flashPara(el){ el.classList.add('flash'); setTimeout(()=>el.classList.remove('flash'),1600); }
+
+// ── Footnote popover ──────────────────────────────────────────────────────────
+const fnPop = document.getElementById('fn-pop');
+document.addEventListener('click', e=>{
+  const fn = e.target.closest('.fn');
+  if (fn){
+    const n = fn.dataset.fn;
+    if (DOC.notes[n]){
+      fnPop.innerHTML = `<span class="fn-num">${n}</span> ${mdInline(DOC.notes[n])}`;
+      const r = fn.getBoundingClientRect();
+      fnPop.style.display='block';
+      fnPop.style.left = Math.min(r.left, window.innerWidth-340)+'px';
+      fnPop.style.top  = (r.bottom+6)+'px';
+    }
+    e.stopPropagation(); return;
+  }
+  if (!e.target.closest('#fn-pop')) fnPop.style.display='none';
+});
+
+// ── Full-text search ──────────────────────────────────────────────────────────
+const ftIn = document.getElementById('ftsearch-input');
+const ftRes = document.getElementById('ftsearch-results');
+function openFT(){ document.getElementById('ftsearch').classList.add('open'); ftIn.value=''; ftRes.innerHTML=''; ftIn.focus(); }
+function closeFT(){ document.getElementById('ftsearch').classList.remove('open'); }
+ftIn?.addEventListener('input', ()=>{
+  const q = ftIn.value.trim().toLowerCase();
+  ftRes.innerHTML='';
+  if (q.length<3) return;
+  const hits=[];
+  DOC.paras.forEach(p=>{
+    if (p.type!=='p') return;
+    const plain = stripTags(mdInline(p.text)).toLowerCase();
+    const at = plain.indexOf(q);
+    if (at>=0) hits.push({p, at, plain});
+  });
+  hits.slice(0,40).forEach(({p,at,plain})=>{
+    const s = Math.max(0, at-60), e = Math.min(plain.length, at+q.length+90);
+    let snip = (s>0?'…':'') + plain.slice(s,e) + (e<plain.length?'…':'');
+    snip = esc(snip).replace(new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig'),'<mark>$1</mark>');
+    const div=document.createElement('div'); div.className='ftr';
+    div.innerHTML = (p.num?`<span class="ftr-num">§${p.num}</span>`:'') + snip;
+    div.addEventListener('click', ()=>{ closeFT(); openReader(p.num); });
+    ftRes.appendChild(div);
+  });
+  if (!hits.length) ftRes.innerHTML = `<div class="ftr" style="opacity:.5">${S.noMatches}</div>`;
+});
+
+// ── Reading progress ──────────────────────────────────────────────────────────
+const visited = new Set();
+function markVisited(id){
+  visited.add(id);
+  const i = NODES.findIndex(n=>n.id===id);
+  if (i>=0 && navItemEls[i]) navItemEls[i].classList.add('visited');
+  const st = document.getElementById('text-status');
+  if (DOC.ready) st.textContent = S.explored(visited.size, NODES.length);
+}
+
+// ── Offline narration (pre-rendered ElevenLabs MP3s) ──────────────────────────
+const NAR = { on:true, audio:null };
+function stopNarration(){
+  if (NAR.audio){ NAR.audio.onended=null; NAR.audio.pause(); NAR.audio=null; }
+}
+
+// ── Per-section narration (Listen button in the panel) ────────────────────────
+let panelAudio = null;
+const _narrAvail = {};   // cache: `${lang}/${id}` → bool
+const lstBtn   = document.getElementById('panel-listen');
+const lstIcon  = document.getElementById('panel-listen-icon');
+const lstLabel = document.getElementById('panel-listen-label');
+
+function setListenState(playing){
+  lstBtn.classList.toggle('playing', playing);
+  lstIcon.innerHTML = playing ? '&#10073;&#10073;' : '&#9654;';   // ❚❚ / ▶
+  lstLabel.textContent = playing ? (LANG==='it'?'In ascolto':'Playing')
+                                 : (LANG==='it'?'Ascolta':'Listen');
+}
+
+async function prepareListen(id){
+  stopPanelNarration();
+  setListenState(false);
+  const url = `${AUDIO_DIR}/narr-${id}.mp3`;
+  const key = `${LANG}/${id}`;
+  let ok = _narrAvail[key];
+  if (ok === undefined){
+    try { const r = await fetch(url, {method:'HEAD'}); ok = r.ok; }
+    catch(e){ ok = false; }
+    _narrAvail[key] = ok;
+  }
+  // only apply if this is still the open section
+  if (NODES[activeIndex]?.id !== id) return;
+  lstBtn.disabled = !ok;
+  lstBtn.title = ok ? (LANG==='it'?'Ascolta questa sezione':'Listen to this section')
+                    : (LANG==='it'?'Audio non disponibile':'Audio unavailable');
+  if (!ok) lstLabel.textContent = (LANG==='it'?'N/D':'N/A');
+}
+
+function stopPanelNarration(){
+  if (panelAudio){ panelAudio.onended=null; panelAudio.pause(); }
+  panelAudio = null;
+  setListenState(false);
+}
+
+function togglePanelNarration(){
+  const id = NODES[activeIndex]?.id; if (!id) return;
+  if (panelAudio && !panelAudio.paused){ panelAudio.pause(); setListenState(false); return; }
+  if (panelAudio && panelAudio.currentTime>0 && !panelAudio.ended){
+    panelAudio.play().catch(()=>{}); setListenState(true); return;
+  }
+  stopNarration();                                  // stop any tour audio first
+  const a = new Audio(`${AUDIO_DIR}/narr-${id}.mp3`);
+  panelAudio = a; NAR.audio = a;
+  a.addEventListener('ended', ()=> setListenState(false));
+  a.addEventListener('error', ()=>{ setListenState(false); lstBtn.disabled=true; });
+  a.play().then(()=>setListenState(true)).catch(()=>setListenState(false));
+}
+lstBtn.addEventListener('click', togglePanelNarration);
+
+// ── Guided tours ──────────────────────────────────────────────────────────────
+const TOURS_EN = {
+  babel: { name:'Babel & Jerusalem', steps:[
+    {node:'construction', say:'The encyclical opens between two cities — Babel, the tower of self-exaltation, and Jerusalem, the city of communion. Every theme hangs on this axis.'},
+    {node:'human-dignity', say:'Against Babel\'s logic of power, the human person — made in God\'s image — is the unbreakable measure of all technology.'},
+    {node:'ai-tool', say:'AI seen rightly is a tool of Jerusalem: it serves the person. Seen wrongly it becomes a new Babel, building power for its own sake.'},
+    {node:'culture-power', say:'The "culture of power" is Babel rebuilt in silicon — efficiency and domination divorced from love.'},
+    {node:'civilization-love', say:'The answer is not retreat but a civilization of love: technology re-ordered toward communion. The Magnificat, not Babel, has the last word.'},
+  ]},
+  ai: { name:'The AI Thread', steps:[
+    {node:'ai-tool', say:'Begin where the encyclical is most concrete: artificial intelligence as instrument — powerful, but never a moral subject.'},
+    {node:'transhumanism', say:'The text warns against transhumanism — the dream of transcending the human through machines, which it calls a refusal of the gift of being created.'},
+    {node:'truth', say:'AI strains our grip on truth: synthetic images, fabricated voices. The encyclical defends truth as the soil of human freedom.'},
+    {node:'work', say:'Automation reshapes work. Leo XIV insists work is not merely output but participation in creation and dignity.'},
+    {node:'freedom', say:'Real freedom is not infinite optionality engineered by systems, but the capacity to choose the good.'},
+  ]},
+  lineage: { name:'Lineage of Social Doctrine', steps:[
+    {node:'living-tradition', say:'This encyclical stands in a living tradition stretching back to Rerum Novarum — the Church reading new technologies in the light of constant principles.'},
+    {node:'principles', say:'Dignity, the common good, subsidiarity, solidarity — the four pillars that every chapter applies to the AI age.'},
+    {node:'human-dignity', say:'Dignity is the keystone: prior to any system, irreducible to data, the ground of all the rest.'},
+    {node:'civilization-love', say:'The tradition culminates where it always has — in the call to build a civilization of love.'},
+  ]},
+};
+
+const TOURS_IT = {
+  babel: { name:'Babele e Gerusalemme', steps:[
+    {node:'construction', say:'L\'enciclica si apre tra due città — Babele, la torre dell\'auto-esaltazione, e Gerusalemme, la città della comunione. Ogni tema è sospeso su questo asse.'},
+    {node:'human-dignity', say:'Contro la logica di potere di Babele, la persona umana — fatta a immagine di Dio — è la misura inviolabile di ogni tecnologia.'},
+    {node:'ai-tool', say:'L\'IA, intesa rettamente, è uno strumento di Gerusalemme: serve la persona. Intesa male, diventa una nuova Babele, che edifica potere fine a se stesso.'},
+    {node:'culture-power', say:'La "cultura del potere" è Babele riedificata nel silicio — efficienza e dominio separati dall\'amore.'},
+    {node:'civilization-love', say:'La risposta non è la ritirata ma una civiltà dell\'amore: la tecnologia riordinata verso la comunione. È il Magnificat, non Babele, ad avere l\'ultima parola.'},
+  ]},
+  ai: { name:'Il filo dell\'IA', steps:[
+    {node:'ai-tool', say:'Partiamo dove l\'enciclica è più concreta: l\'intelligenza artificiale come strumento — potente, ma mai soggetto morale.'},
+    {node:'transhumanism', say:'Il testo mette in guardia dal transumanesimo — il sogno di trascendere l\'umano attraverso le macchine, che esso definisce un rifiuto del dono di essere creati.'},
+    {node:'truth', say:'L\'IA mette alla prova la nostra presa sulla verità: immagini sintetiche, voci fabbricate. L\'enciclica difende la verità come terreno della libertà umana.'},
+    {node:'work', say:'L\'automazione ridisegna il lavoro. Leone XIV insiste: il lavoro non è mero prodotto, ma partecipazione alla creazione e alla dignità.'},
+    {node:'freedom', say:'La vera libertà non è l\'opzionalità infinita progettata dai sistemi, ma la capacità di scegliere il bene.'},
+  ]},
+  lineage: { name:'La genealogia della Dottrina sociale', steps:[
+    {node:'living-tradition', say:'Questa enciclica si colloca in una tradizione viva che risale alla Rerum Novarum — la Chiesa che legge le nuove tecnologie alla luce di principi costanti.'},
+    {node:'principles', say:'Dignità, bene comune, sussidiarietà, solidarietà — i quattro pilastri che ogni capitolo applica all\'età dell\'IA.'},
+    {node:'human-dignity', say:'La dignità è la chiave di volta: anteriore a ogni sistema, irriducibile ai dati, fondamento di tutto il resto.'},
+    {node:'civilization-love', say:'La tradizione culmina dove è sempre culminata — nella chiamata a costruire una civiltà dell\'amore.'},
+  ]},
+};
+
+const TOURS = (LANG === 'it') ? TOURS_IT : TOURS_EN;
+let tour=null, tourKey=null, tourStep=0, tourPlaying=false, tourAudio=null;
+const PLAY_ICON='&#9654;', PAUSE_ICON='&#9208;';
+const fmt = s => { s=Math.max(0,s|0); return (s/60|0)+':'+String(s%60).padStart(2,'0'); };
+
+function buildTimeline(){
+  const tl = document.getElementById('tour-timeline'); tl.innerHTML='';
+  tour.steps.forEach((s,i)=>{
+    const d = document.createElement('button');
+    d.className='tl-dot'+(i===tourStep?' active':'')+(i<tourStep?' done':'');
+    d.title = nodeMap[s.node]?.label || ('Step '+(i+1));
+    d.addEventListener('click', ()=>gotoStep(i, tourPlaying));
+    tl.appendChild(d);
+  });
+}
+function refreshTimeline(){
+  [...document.getElementById('tour-timeline').children].forEach((d,i)=>{
+    d.classList.toggle('active', i===tourStep);
+    d.classList.toggle('done', i<tourStep);
+  });
+}
+
+function startTour(key, autoplay=true){
+  tourKey = key; tour = TOURS[key]; tourStep = 0; tourPlaying = false;
+  document.getElementById('tour-bar').classList.add('open');
+  document.body.classList.add('tour-active');
+  document.querySelectorAll('.tour-item').forEach(el => el.classList.toggle('active', el.dataset.tour===key));
+  document.getElementById('tour-name').textContent = tour.name;
+  buildTimeline();
+  gotoStep(0, autoplay);
+}
+
+function gotoStep(i, autoplay){
+  stopNarration(); tourAudio=null;
+  tourStep = i;
+  const s = tour.steps[i];
+  document.getElementById('tour-say').textContent = s.say;
+  refreshTimeline();
+  resetSeek();
+  const ni = NODES.findIndex(n=>n.id===s.node);
+  if (ni>=0) openPanel(ni, true);
+  if (autoplay && NAR.on) playStepAudio();
+  else { tourPlaying = autoplay; updatePlayIcon(); }
+}
+
+function playStepAudio(){
+  tourPlaying = true; updatePlayIcon();
+  const a = new Audio(`${AUDIO_DIR}/${tourKey}-${tourStep}.mp3`);
+  tourAudio = a; NAR.audio = a;
+  a.addEventListener('loadedmetadata', updateSeek);
+  a.addEventListener('timeupdate', updateSeek);
+  a.addEventListener('ended', ()=>{
+    if (!tourPlaying) return;
+    if (tourStep < tour.steps.length-1) gotoStep(tourStep+1, true);
+    else { tourPlaying=false; updatePlayIcon(); }
+  });
+  a.play().catch(()=>{});
+}
+
+function togglePlay(){
+  if (!tour) return;
+  if (tourPlaying){
+    tourPlaying=false;
+    if (tourAudio) tourAudio.pause();
+    updatePlayIcon();
+  } else {
+    if (!NAR.on){ NAR.on=true; document.getElementById('tour-voice').innerHTML='&#128266;'; }
+    if (tourAudio && tourAudio.currentTime>0 && !tourAudio.ended){
+      tourPlaying=true; updatePlayIcon(); tourAudio.play().catch(()=>{});
+    } else {
+      playStepAudio();
+    }
+  }
+}
+function updatePlayIcon(){ document.getElementById('tour-play').innerHTML = tourPlaying ? PAUSE_ICON : PLAY_ICON; }
+
+function resetSeek(){
+  document.getElementById('tour-seek-fill').style.width='0%';
+  document.getElementById('tour-seek-range').value=0;
+  document.getElementById('tour-time').textContent='0:00 / 0:00';
+}
+function updateSeek(){
+  const a = tourAudio; if (!a || !a.duration) return;
+  const p = a.currentTime/a.duration;
+  document.getElementById('tour-seek-fill').style.width=(p*100)+'%';
+  document.getElementById('tour-seek-range').value = Math.round(p*1000);
+  document.getElementById('tour-time').textContent = `${fmt(a.currentTime)} / ${fmt(a.duration)}`;
+}
+
+function endTour(){
+  tour=null; tourPlaying=false; tourAudio=null;
+  document.getElementById('tour-bar').classList.remove('open');
+  document.body.classList.remove('tour-active');
+  document.querySelectorAll('.tour-item').forEach(el => el.classList.remove('active'));
+  stopNarration();
+}
+
+document.getElementById('tour-play').addEventListener('click', togglePlay);
+document.getElementById('tour-next').addEventListener('click', ()=>{ if(!tour)return; if(tourStep<tour.steps.length-1) gotoStep(tourStep+1, tourPlaying); });
+document.getElementById('tour-prev').addEventListener('click', ()=>{ if(!tour)return; if(tourStep>0) gotoStep(tourStep-1, tourPlaying); });
+document.getElementById('tour-exit').addEventListener('click', endTour);
+document.getElementById('tour-seek-range').addEventListener('input', function(){
+  if (tourAudio && tourAudio.duration){ tourAudio.currentTime = (this.value/1000)*tourAudio.duration; updateSeek(); }
+});
+document.getElementById('tour-voice').addEventListener('click', function(){
+  NAR.on = !NAR.on;
+  this.innerHTML = NAR.on ? '&#128266;' : '&#128263;';
+  if (!NAR.on){ tourPlaying=false; stopNarration(); tourAudio=null; updatePlayIcon(); }
+});
+
+// ── Toolbar wiring ────────────────────────────────────────────────────────────
+document.getElementById('tb-read').addEventListener('click', ()=>document.getElementById('reader').classList.toggle('open'));
+document.getElementById('tb-search').addEventListener('click', openFT);
+// Tours selector is always visible — no toggle needed
+document.getElementById('reader-close').addEventListener('click', ()=>document.getElementById('reader').classList.remove('open'));
+document.getElementById('ftsearch-backdrop').addEventListener('click', closeFT);
+document.getElementById('panel-readbtn').addEventListener('click', function(){ openReader(parseInt(this.dataset.para)); });
+document.querySelectorAll('.tour-item').forEach(it=> it.addEventListener('click', ()=>startTour(it.dataset.tour)));
+window.addEventListener('keydown', e=>{
+  if (e.key==='Escape'){ closeFT(); document.getElementById('reader').classList.remove('open'); }
+  if ((e.key==='f'||e.key==='F') && !/input|select|textarea/i.test(document.activeElement.tagName)) { e.preventDefault(); openFT(); }
+});
+
+// ── Load the encyclical ───────────────────────────────────────────────────────
+async function loadDoc(){
+  const st = document.getElementById('text-status');
+  try{
+    const res = await fetch('Magnifica_Humanitas.md');
+    if (!res.ok) throw new Error(res.status);
+    const txt = await res.text();
+    const parsed = parseDoc(txt);
+    DOC.paras = parsed.paras; DOC.notes = parsed.notes; DOC.headings = parsed.headings;
+    DOC.ready = true;
+    buildReader();
+    const np = DOC.paras.filter(p=>p.type==='p'&&p.num).length;
+    st.textContent = S.loaded(np, Object.keys(DOC.notes).length);
+    setTimeout(()=>{ st.style.opacity='0'; }, 4000);
+  }catch(err){
+    DOC.ready = false;
+    document.getElementById('tb-read').style.display='none';
+    document.getElementById('tb-search').style.display='none';
+    st.textContent = S.unavailable;
+    setTimeout(()=>{ st.style.opacity='0'; }, 6000);
+  }
+}
+loadDoc();
+
+// ── Apply UI translations & wire the language switch ──────────────────────────
+function applyI18n(){
+  document.querySelector('#topbar-left p').innerHTML = S.sub;
+  document.getElementById('search').placeholder = S.searchPh;
+  document.getElementById('panel-listen-label').textContent = (LANG==='it' ? 'Ascolta' : 'Listen');
+  document.querySelector('.nav-all').textContent = (LANG==='it' ? 'Tutti gli argomenti' : 'All arguments');
+  document.getElementById('nav-arg-title').textContent = (LANG==='it' ? 'Argomenti' : 'Arguments');
+  document.getElementById('nav-tours-title').textContent = (LANG==='it' ? 'Percorsi guidati' : 'Guided Tours');
+  document.getElementById('nav-toggle').title = (LANG==='it' ? 'Mostra/Nascondi indice' : 'Toggle index');
+  document.getElementById('hint').innerHTML = S.hint;
+  document.getElementById('tb-read').innerHTML = S.tbRead;
+  document.getElementById('tb-search').innerHTML = S.tbSearch;
+  document.querySelectorAll('#tours-menu .tour-item').forEach((el, i) => {
+    el.innerHTML = `<h4>${S.tours[i][0]}</h4><p>${S.tours[i][1]}</p>`;
+  });
+  document.getElementById('ftsearch-input').placeholder = S.ftPh;
+  document.getElementById('tour-exit').title  = S.tourExit;
+  document.getElementById('tour-prev').title  = S.tourPrev;
+  document.getElementById('tour-play').title  = S.tourPlay;
+  document.getElementById('tour-next').title  = S.tourNext;
+  document.getElementById('tour-voice').title = S.tourVoice;
+  document.getElementById('text-status').textContent = S.textLoading;
+  document.getElementById('pprev').innerHTML = S.pPrev;
+  document.getElementById('pnext').innerHTML = S.pNext;
+  document.getElementById('panel-readbtn').innerHTML = S.readBtn;
+  document.querySelectorAll('#legend .legend-item').forEach((el, i) => {
+    el.childNodes[1].nodeValue = S.legend[i];
+  });
+  const al = document.querySelectorAll('#axis-legend .axis-label');
+  al[0].childNodes[1].nodeValue = S.axBabel;
+  al[0].querySelector('.axis-cap').textContent = S.axBabelCap;
+  al[1].childNodes[1].nodeValue = S.axJerusalem;
+  al[1].querySelector('.axis-cap').textContent = S.axJerusalemCap;
+}
+applyI18n();
+
+document.querySelectorAll('.lang-btn').forEach(b => {
+  b.classList.toggle('active', b.dataset.lang === LANG);
+  b.addEventListener('click', () => {
+    if (b.dataset.lang === LANG) return;
+    try { localStorage.setItem('mh_lang', b.dataset.lang); } catch(e){}
+    // Use ?lang= param so it works on file:// origins where localStorage may be sandboxed
+    const url = new URL(location.href);
+    url.searchParams.set('lang', b.dataset.lang);
+    location.href = url.toString();
+  });
+});
+
+animate();
+
+// Open on the guided tour (paused — first click starts narration per autoplay policy)
+// Tour starts only on explicit user selection
+</script>
+</body>
+</html>
